@@ -2937,13 +2937,34 @@
 
     /* ===== 尾部：六台主发动机 + 双立鳍 ===== */
     var pods = [];
-    for (var e2 = 0; e2 < 6; e2++) {
-      var ez = (e2 - 2.5) * (SW * 0.155);
-      b.add(new THREE.CylinderGeometry(1.5, 1.7, 5.0, 16), MAT.engineMetal,
-        m4([-L / 2 - 2.6, -1.0, ez], [0, 0, Math.PI / 2]));
-      b.add(new THREE.CylinderGeometry(2.9, 1.5, 3.0, 20, 1, true), MAT.cabinDark,
-        m4([-L / 2 - 5.6, -1.0, ez], [0, 0, Math.PI / 2]));
-      pods.push([-L / 2 - 6.8, ez]);
+    var NACELLE_N = 5;
+    for (var e2 = 0; e2 < NACELLE_N; e2++) {
+      var ez = (e2 - (NACELLE_N - 1) / 2) * (SW * 0.178);
+      var nx = -L / 2 - 4.2;
+      /* 卧式外筒 */
+      b.add(new THREE.CylinderGeometry(2.35, 2.35, 10.5, 22), MAT.engineMetal,
+        m4([nx, -0.9, ez], [0, 0, Math.PI / 2]));
+      /* 加强环 ×3 */
+      [0, 1, 2].forEach(function (ri2) {
+        b.add(new THREE.TorusGeometry(2.38, 0.14, 5, 20), MAT.hullDark,
+          m4([nx - 3.4 + ri2 * 3.4, -0.9, ez], [0, Math.PI / 2, 0]));
+      });
+      /* 尾部扩张段 */
+      b.add(new THREE.CylinderGeometry(2.95, 2.3, 2.4, 22, 1, true), MAT.hullGrey,
+        m4([nx - 6.3, -0.9, ez], [0, 0, Math.PI / 2]));
+      /* 内筒 + 8 片导流叶片 */
+      b.add(new THREE.CylinderGeometry(1.75, 1.75, 3.2, 20), MAT.cabinDark,
+        m4([nx - 6.7, -0.9, ez], [0, 0, Math.PI / 2]));
+      for (var vb = 0; vb < 8; vb++) {
+        var va2 = (vb / 8) * TAU;
+        b.add(new THREE.BoxGeometry(1.6, 0.10, 1.9), MAT.engineMetal,
+          m4([nx - 6.7, -0.9 + Math.cos(va2) * 0.9, ez + Math.sin(va2) * 0.9], [va2, 0, 0]));
+      }
+      /* 出口内发光环（不是喷火） */
+      b.add(new THREE.TorusGeometry(1.8, 0.10, 5, 20),
+        new THREE.MeshStandardMaterial({ color: 0xbfe9ff, emissive: 0x3aaee8, emissiveIntensity: 2.4, roughness: 0.35 }),
+        m4([nx - 8.2, -0.9, ez], [0, Math.PI / 2, 0]));
+      pods.push([nx - 8.4, ez]);
     }
     [-1, 1].forEach(function (sd) {
       b.add(new THREE.BoxGeometry(L * 0.075, 6.0, 0.7), MAT.hullWhite,
@@ -3109,27 +3130,32 @@
     });
 
 
-    /* ===== 舷侧竖向肋条：底端坐在舰体上、顶端顶到舷缘（不再悬空） ===== */
+    /* 平面半宽：用于把舷侧件贴到收窄的舰体表面 */
+    function hullHalfW(x) {
+      var ax = Math.min(1, Math.abs(x) / (L * 0.5));
+      return SW * (0.50 - 0.195 * Math.pow(ax, 1.55));
+    }
+
+    /* ===== 舷侧肋条：上下两段分别贴合主舰体与下舰体 ===== */
     var sideRibs = new Batch();
-    var hullBottom = -Hh * 0.66;            /* 下舰体底 */
-    var deckEdge = Hh * 0.30 + 0.18;        /* 舷缘 */
-    var ribsN = 28;
+    var waistY = -Hh * 0.27;
+    var hullBottom = -Hh * 0.66;
+    var deckEdge = Hh * 0.30 + 0.18;
+    var ribsN = 26;
     for (var sr = 0; sr < ribsN; sr++) {
-      var srx = -L * 0.44 + sr * (L * 0.88 / (ribsN - 1));
-      /* 中段最高，艏艉渐矮（舷弧） */
-      var arc = 1 - Math.pow(Math.abs(srx) / (L * 0.5), 2) * 0.42;
-      var rh = (deckEdge - hullBottom) * (0.62 + 0.38 * arc);
-      var yc = hullBottom + rh / 2;         /* 底端固定在 hullBottom */
+      var srx = -L * 0.42 + sr * (L * 0.84 / (ribsN - 1));
+      var arc = 1 - Math.pow(Math.abs(srx) / (L * 0.5), 2) * 0.40;
       [-1, 1].forEach(function (sd) {
-        /* 肋条本体 */
-        sideRibs.add(new THREE.BoxGeometry(0.40, rh, 0.60), MAT.hullGrey,
-          m4([srx, yc, sd * (SW * 0.442)]));
-        /* 顶端接口块（贴在舷缘下沿） */
-        sideRibs.add(new THREE.BoxGeometry(0.52, 0.36, 0.72), MAT.hullDark,
-          m4([srx, deckEdge - 0.18, sd * (SW * 0.452)]));
-        /* 底端连接块（压在龙骨侧板上） */
-        sideRibs.add(new THREE.BoxGeometry(0.46, 0.30, 0.66), MAT.hullDark,
-          m4([srx, hullBottom + 0.15, sd * (SW * 0.432)]));
+        var rh1 = (deckEdge - waistY) * (0.72 + 0.28 * arc);
+        sideRibs.add(new THREE.BoxGeometry(0.38, rh1, 0.58), MAT.hullGrey,
+          m4([srx, waistY + rh1 / 2, sd * (hullHalfW(srx) * 0.985)]));
+        var rh2 = (waistY - hullBottom) * (0.55 + 0.45 * arc);
+        sideRibs.add(new THREE.BoxGeometry(0.34, rh2, 0.50), MAT.hullDark,
+          m4([srx, waistY - rh2 / 2, sd * (hullHalfW(srx) * 0.985 * 0.72)]));
+        sideRibs.add(new THREE.BoxGeometry(0.50, 0.34, 0.70), MAT.hullDark,
+          m4([srx, deckEdge - 0.16, sd * (hullHalfW(srx) * 1.0)]));
+        sideRibs.add(new THREE.BoxGeometry(0.46, 0.26, 0.66), MAT.hullDark,
+          m4([srx, waistY, sd * (hullHalfW(srx) * 0.965)]));
       });
     }
     group.add(sideRibs.mesh('side-ribs'));
@@ -3394,13 +3420,15 @@
 
     /* 3) 舷侧分板：三行错缝的浅色/深色小块（模拟外覆装甲板） */
     for (var pr = 0; pr < 3; pr++) {
-      var prY = (deckEdge - 1.2) - pr * ((deckEdge - hullBottom) / 3.4);
+      var prY = (deckEdge - 1.2) - pr * ((deckEdge - hullBottom) / 3.2);
       var prMat = (pr === 1) ? MAT.hullGrey : MAT.hullWhite;
       for (var pc = 0; pc < 16; pc++) {
         var pcx = -L * 0.44 + pc * (L * 0.055) + (pr % 2) * L * 0.012;
         [-1, 1].forEach(function (sd) {
-          plating.add(new THREE.BoxGeometry(L * 0.048, 1.35, 0.10), prMat,
-            m4([pcx, prY, sd * (SW * 0.428)]));
+          var baseW = hullHalfW(pcx) * 0.975;
+          var prZ = (prY < waistY) ? (baseW * 0.72) : baseW;
+          plating.add(new THREE.BoxGeometry(L * 0.048, 1.10, 0.10), prMat,
+            m4([pcx, prY, sd * prZ]));
         });
       }
     }
