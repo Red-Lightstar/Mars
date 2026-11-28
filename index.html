@@ -3186,8 +3186,15 @@
       /* 前向斜撑板（从塔身往下斜到甲板，参考图里明显） */
       if (ti < 3) {
         [-1, 1].forEach(function (sd) {
-          b.add(new THREE.BoxGeometry(tf[0] * 0.55, 0.35, 0.9), MAT.hullWhite,
-            m4([RX + tf[0] * 0.42, baseY + tf[3] + tf[1] * 0.35, sd * tf[2] * 0.30], [0, 0, -0.55]));
+          var topY2 = baseY + tf[3] + tf[1] * 0.45;
+          var dropY = Math.max(0.8, topY2 - baseY);
+          var runX = tf[0] * 0.50;
+          var braceLen = Math.sqrt(dropY * dropY + runX * runX);
+          var ang2 = Math.atan2(runX, dropY);
+          b.add(new THREE.BoxGeometry(braceLen, 0.30, 0.7), MAT.hullWhite,
+            m4([RX + runX / 2, baseY + dropY / 2, sd * tf[2] * 0.28], [0, 0, ang2]));
+          b.add(new THREE.BoxGeometry(1.3, 0.22, 0.95), MAT.hullDark,
+            m4([RX + runX, baseY + 0.11, sd * tf[2] * 0.28]));
         });
       }
     });
@@ -3201,6 +3208,20 @@
       for (var wr = 0; wr < 4; wr++) {
         b.add(new THREE.BoxGeometry(0.5, 0.7, SW * 0.10), MAT.hullDark,
           m4([RX - L * 0.05 + wr * L * 0.03, wingY - 0.5, sd * (SW * 0.36)]));
+      }
+      /* 斜拉支撑：翼端 → 塔身底座 */
+      for (var st2 = 0; st2 < 2; st2++) {
+        var sx2 = RX - L * 0.05 + st2 * L * 0.06;
+        var ty2 = wingY - 0.24, tz2 = sd * (SW * 0.46);
+        var by2 = baseY + 1.1, bz2 = sd * (SW * 0.24);
+        var ddy = ty2 - by2, ddz = tz2 - bz2;
+        var llen = Math.sqrt(ddy * ddy + ddz * ddz);
+        var rod = new THREE.CylinderGeometry(0.11, 0.11, llen, 6);
+        var mmx = new THREE.Matrix4();
+        var qq = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, ddy, ddz).normalize());
+        mmx.compose(new THREE.Vector3(sx2, (ty2 + by2) / 2, (tz2 + bz2) / 2), qq, new THREE.Vector3(1, 1, 1));
+        b.add(rod, MAT.engineMetal, mmx);
       }
       /* 翼端立鳍 */
       b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
@@ -3450,6 +3471,10 @@
     /* 4) 雷达碟 ×2（尾楼两侧，斜向上） */
     [-1, 1].forEach(function (sd) {
       var dx2 = RX - L * 0.02, dz2 = sd * SW * 0.24;
+      sciFiLayer.add(new THREE.CylinderGeometry(0.95, 1.15, 0.42, 12), MAT.hullGrey,
+        m4([dx2, Hh * 0.30 + 7.9, dz2]));
+      sciFiLayer.add(new THREE.CylinderGeometry(0.45, 0.62, 1.3, 10), MAT.hullGrey,
+        m4([dx2, Hh * 0.30 + 8.75, dz2]));
       sciFiLayer.add(new THREE.CylinderGeometry(0.16, 0.24, 3.4, 8), MAT.hullGrey,
         m4([dx2, Hh * 0.30 + 9.0, dz2]));
       var dish = new THREE.SphereGeometry(2.2, 18, 10, 0, TAU, 0, Math.PI / 2.8);
@@ -3528,7 +3553,7 @@
 
     /* 3) 舷侧分板：三行错缝的浅色/深色小块（模拟外覆装甲板） */
     for (var pr = 0; pr < 3; pr++) {
-      var prY = (deckEdge - 1.2) - pr * ((deckEdge - hullBottom) / 3.2);
+      var prY = Math.max(hullBottom + 0.9, (deckEdge - 1.2) - pr * ((deckEdge - hullBottom) / 3.6));
       var prMat = (pr === 1) ? MAT.hullGrey : MAT.hullWhite;
       for (var pc = 0; pc < 16; pc++) {
         var pcx = -L * 0.44 + pc * (L * 0.055) + (pr % 2) * L * 0.012;
@@ -6713,65 +6738,81 @@
       }
 
       /* ---- 火星车：沿路径匀速行驶（单体模型自带车轮）---- */
-      /* ---- sky carrier: altitude / hover / connecting elevator ---- */
+      /* ---- 母舰完整作业时间线（升降与对接严格串行） ---- */
       var sky = W.layers.skyBase;
       if (sky) {
-        var period2 = 150, st2 = time % period2;
-        var alt;
-        if (st2 < 46) alt = 115;
-        else if (st2 < 70) alt = 115 - (115 - 72) * ((st2 - 46) / 24);
-        else if (st2 < 100) alt = 72;
-        else if (st2 < 126) alt = 72 + (115 - 72) * ((st2 - 100) / 26);
-        else alt = 115;
+        var CYCLE = 162;
+        var ph = time % CYCLE;
 
-        var rocketY = (W.layers.ship && W.layers.ship.group) ? W.layers.ship.group.position.y : 0;
-        /* 只有火箭进入母舰正上方空域才让路（着陆场在母舰投影之外，不必一直升空） */
-        var rp = (W.layers.ship && W.layers.ship.group) ? W.layers.ship.group.position : { x: 0, z: 0 };
-        var horiz = Math.sqrt(rp.x * rp.x + rp.z * rp.z);
-        var incoming = rocketY > 4 && horiz < 46;
-        if (incoming) {
-          var floorAlt = rocketY + 80;
-          sky.alt = sky.alt === undefined ? floorAlt : Math.max(sky.alt, floorAlt);
+        /* 各阶段时长（秒） */
+        var T_CRUISE_A = 38;    /* 高空待命结束 */
+        var T_DESC = 26;        /* 下降用时 */
+        var T_HOLD1 = 8;        /* 停稳 */
+        var T_TUBE_OUT = 9;     /* 放管道 */
+        var T_UP = 11;          /* 电梯上行 */
+        var T_DWELL = 7;        /* 舱内停留 */
+        var T_DOWN = 11;        /* 电梯下行 */
+        var T_TUBE_IN = 9;      /* 收管道 */
+        var T_ASC = 28;         /* 上升用时 */
+
+        var tA = T_CRUISE_A;                       /* 38 */
+        var tB = tA + T_DESC;                      /* 64 到位 */
+        var tC = tB + T_HOLD1;                     /* 72 开始放管 */
+        var tD = tC + T_TUBE_OUT;                  /* 81 管到位 */
+        var tE = tD + T_UP;                        /* 92 电梯到舱 */
+        var tF = tE + T_DWELL;                     /* 99 停留结束 */
+        var tG = tF + T_DOWN;                      /* 110 电梯回舰 */
+        var tH = tG + T_TUBE_IN;                   /* 119 管道收回 */
+        var tI = tH;   /* 管道一收回就开始爬升 */                       /* 147 回升结束 */
+
+        var alt, ext = 0, carT = 0, dockedHere = false, phaseName = '';
+
+        if (ph < tA) { alt = 115; phaseName = 'cruise'; }
+        else if (ph < tB) {
+          alt = 115 - (115 - 72) * ((ph - tA) / T_DESC); phaseName = 'descend';
+        } else if (ph < tI) {
+          alt = 72; dockedHere = true;
+          if (ph < tC) phaseName = 'hold';
+          else if (ph < tD) { phaseName = 'tube-out'; ext = (ph - tC) / T_TUBE_OUT; }
+          else if (ph < tE) { phaseName = 'car-up'; ext = 1; carT = (ph - tD) / T_UP; }
+          else if (ph < tF) { phaseName = 'dwell'; ext = 1; carT = 1; }
+          else if (ph < tG) { phaseName = 'car-down'; ext = 1; carT = 1 - (ph - tF) / T_DOWN; }
+          else { phaseName = 'tube-in'; ext = Math.max(0, 1 - (ph - tG) / T_TUBE_IN); carT = 0; }
         } else {
-          sky.alt = sky.alt === undefined ? alt : sky.alt + (alt - sky.alt) * Math.min(1, dt * 1.4);
+          alt = 72 + (115 - 72) * Math.min(1, (ph - tI) / T_ASC); phaseName = 'ascend';
         }
 
-        var bob = sky.alt > 95 ? Math.sin(time * 0.55) * 0.7 : 0;
+        /* 避让：若火箭进入母舰正上方空域，抬升让路（仅高空阶段） */
+        var rocketY2 = (W.layers.ship && W.layers.ship.group) ? W.layers.ship.group.position.y : 0;
+        var rp2 = (W.layers.ship && W.layers.ship.group) ? W.layers.ship.group.position : { x: 0, z: 0 };
+        var horiz2 = Math.sqrt(rp2.x * rp2.x + rp2.z * rp2.z);
+        if (rocketY2 > 4 && horiz2 < 46 && (phaseName === 'cruise' || phaseName === 'ascend' || phaseName === 'descend')) {
+          alt = Math.max(alt, rocketY2 + 80);
+        }
+
+        /* 平滑推进（下降/上升段不用缓动，保持线性节奏） */
+        if (sky.alt === undefined) sky.alt = alt;
+        else if (phaseName === 'cruise' || phaseName === 'hold' || phaseName === 'dwell') {
+          sky.alt += (alt - sky.alt) * Math.min(1, dt * 3);
+        } else {
+          sky.alt = alt;
+        }
+
+        var bob = (phaseName === 'cruise') ? Math.sin(time * 0.55) * 0.7 : 0;
         sky.group.position.y = sky.alt + bob;
 
-        var thrust = ((st2 > 44 && st2 < 72) || (st2 > 98 && st2 < 128)) ? 0.6 : 0.08;
-
-        /* ---- 对接时序：先放出管道 → 电梯在管道内下行 → 停留 → 上行 → 收回管道 ---- */
+        /* ---- 对接机构 ---- */
         var el = sky.elevator;
-        var dockedHere = sky.alt <= 92;
         if (el) {
-          var domeY = 18.8;                       /* 居住舱顶对接标高 */
+          var domeY = 18.8;
           var carH = 3.0;
           var bellyLocal = -(sky.hgt * 0.72) - 0.35;
           var bellyWorld = sky.alt + bellyLocal;
+          /* 管道最多到舱顶上方 0.4 m，不会插进居住舱 */
           var fullLen = Math.max(2, bellyWorld - (domeY + 0.4));
+          var tl = Math.max(0.12, fullLen * ext);
 
-          var cyc = time % 54;
-          var ext, carT;
-          if (!dockedHere) {
-            ext = 0; carT = 0;
-          } else if (cyc < 11) {                   /* 放出管道 */
-            ext = cyc / 11; carT = 0;
-          } else if (cyc < 21) {                   /* 电梯下行 */
-            ext = 1; carT = (cyc - 11) / 10;
-          } else if (cyc < 29) {                   /* 舱内停留 */
-            ext = 1; carT = 1;
-          } else if (cyc < 39) {                   /* 电梯上行 */
-            ext = 1; carT = 1 - (cyc - 29) / 10;
-          } else if (cyc < 45) {                   /* 舰侧停留 */
-            ext = 1; carT = 0;
-          } else {                                  /* 收回管道 */
-            ext = Math.max(0, 1 - (cyc - 45) / 9); carT = 0;
-          }
-
-          /* 管道 */
           if (el.tunnel) {
-            var tl = Math.max(0.15, fullLen * ext);
             el.tunnel.visible = ext > 0.02;
             el.tunnel.position.y = bellyLocal;
             el.tunnel.scale.y = tl;
@@ -6783,23 +6824,25 @@
             }
           }
 
-          /* 轿厢：在管道内运动 */
+          /* 轿厢：管道出来后才出现，在管道内上下 */
           var travel = Math.max(0.5, fullLen - carH);
-          var carLocalY = bellyLocal - carH / 2 - travel * carT * ext;
+          var carLocalY = bellyLocal - carH / 2 - travel * carT;
+          var carShown = ext > 0.85;
+          el.car.visible = carShown;
           el.car.position.set(el.house[0], carLocalY, el.house[2]);
-          el.car.visible = true;
         }
+
+        /* 示廓灯：蓝=巡航 / 橙=升降 / 绿=对接中 */
+        var phCol = dockedHere ? 0x53e08a : ((phaseName === 'descend' || phaseName === 'ascend') ? 0xffa23a : 0x8fd0ff);
+        var phEmi = dockedHere ? 0x1f8a4a : ((phaseName === 'descend' || phaseName === 'ascend') ? 0x8a4a10 : 0x1f6fa0);
+        sky.beacons.forEach(function (bc, bi) {
+          bc.material.color.setHex(phCol);
+          bc.material.emissive.setHex(phEmi);
+          bc.material.emissiveIntensity = 1.4 + Math.sin(time * 3 + bi * 0.7) * 0.9;
+        });
 
         (sky.turrets || []).forEach(function (tur, ti) {
           tur.rotation.y = Math.sin(time * 0.22 + ti * 1.7) * 1.0;
-        });
-
-        var phaseCol = dockedHere ? 0x53e08a : (thrust > 0.3 ? 0xffa23a : 0x8fd0ff);
-        var phaseEmi = dockedHere ? 0x1f8a4a : (thrust > 0.3 ? 0x8a4a10 : 0x1f6fa0);
-        sky.beacons.forEach(function (bc, bi) {
-          bc.material.color.setHex(phaseCol);
-          bc.material.emissive.setHex(phaseEmi);
-          bc.material.emissiveIntensity = 1.4 + Math.sin(time * 3 + bi * 0.7) * 0.9;
         });
       }
 
