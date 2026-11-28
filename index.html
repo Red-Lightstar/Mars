@@ -3233,6 +3233,11 @@
     /* 桅杆群：三根不同高度，中间最高，顶部带横杆阵列 */
     var masts = [[-L * 0.02, 12.5, 0], [-L * 0.075, 9.8, SW * 0.13], [-L * 0.075, 9.8, -SW * 0.13]];
     masts.forEach(function (mz, mi) {
+        /* 底座两层，消除"悬空杆" */
+        b.add(new THREE.CylinderGeometry(1.05, 1.25, 0.45, 12), MAT.hullGrey,
+          m4([RX + mz[0], baseY + 9.5, mz[2]]));
+        b.add(new THREE.CylinderGeometry(0.55, 0.75, 0.95, 10), MAT.hullGrey,
+          m4([RX + mz[0], baseY + 10.15, mz[2]]));
       b.add(new THREE.CylinderGeometry(0.16, 0.28, mz[1], 8), MAT.hullDark,
         m4([RX + mz[0], baseY + 9.6 + mz[1] / 2, mz[2]]));
       b.add(new THREE.BoxGeometry(mi === 0 ? 6.0 : 3.4, 0.28, 0.8), MAT.hullGrey,
@@ -3260,9 +3265,20 @@
 
 
     /* 平面半宽：用于把舷侧件贴到收窄的舰体表面 */
+    var HALF_PLAN = [
+      [-L * 0.50, SW * 0.30], [L * 0.10, SW * 0.50], [L * 0.30, SW * 0.42],
+      [L * 0.44, SW * 0.20], [L * 0.50, 0]
+    ];
     function hullHalfW(x) {
-      var ax = Math.min(1, Math.abs(x) / (L * 0.5));
-      return SW * (0.50 - 0.195 * Math.pow(ax, 1.55));
+      var px = Math.max(-L * 0.5, Math.min(L * 0.5, x));
+      for (var i = 0; i < HALF_PLAN.length - 1; i++) {
+        var a = HALF_PLAN[i], b = HALF_PLAN[i + 1];
+        if (px >= a[0] && px <= b[0]) {
+          var tt = (px - a[0]) / ((b[0] - a[0]) || 1);
+          return a[1] + (b[1] - a[1]) * tt;
+        }
+      }
+      return 0;
     }
 
     /* ===== 舷侧肋条：上下两段分别贴合主舰体与下舰体 ===== */
@@ -3277,14 +3293,14 @@
       [-1, 1].forEach(function (sd) {
         var rh1 = (deckEdge - waistY) * (0.72 + 0.28 * arc);
         sideRibs.add(new THREE.BoxGeometry(0.38, rh1, 0.58), MAT.hullGrey,
-          m4([srx, waistY + rh1 / 2, sd * (hullHalfW(srx) * 0.985)]));
+          m4([srx, waistY + rh1 / 2, sd * (hullHalfW(srx) * 0.995)]));
         var rh2 = (waistY - hullBottom) * (0.55 + 0.45 * arc);
         sideRibs.add(new THREE.BoxGeometry(0.34, rh2, 0.50), MAT.hullDark,
-          m4([srx, waistY - rh2 / 2, sd * (hullHalfW(srx) * 0.985 * 0.72)]));
+          m4([srx, waistY - rh2 / 2, sd * (hullHalfW(srx) * 0.995 * 0.72)]));
         sideRibs.add(new THREE.BoxGeometry(0.50, 0.34, 0.70), MAT.hullDark,
-          m4([srx, deckEdge - 0.16, sd * (hullHalfW(srx) * 1.0)]));
+          m4([srx, deckEdge - 0.16, sd * (hullHalfW(srx) * 1.005)]));
         sideRibs.add(new THREE.BoxGeometry(0.46, 0.26, 0.66), MAT.hullDark,
-          m4([srx, waistY, sd * (hullHalfW(srx) * 0.965)]));
+          m4([srx, waistY, sd * (hullHalfW(srx) * 0.975)]));
       });
     }
     group.add(sideRibs.mesh('side-ribs'));
@@ -3558,7 +3574,7 @@
       for (var pc = 0; pc < 16; pc++) {
         var pcx = -L * 0.44 + pc * (L * 0.055) + (pr % 2) * L * 0.012;
         [-1, 1].forEach(function (sd) {
-          var baseW = hullHalfW(pcx) * 0.975;
+          var baseW = hullHalfW(pcx) * 0.996;
           var prZ = (prY < waistY) ? (baseW * 0.72) : baseW;
           plating.add(new THREE.BoxGeometry(L * 0.048, 1.10, 0.10), prMat,
             m4([pcx, prY, sd * prZ]));
@@ -3687,7 +3703,7 @@
         new THREE.MeshStandardMaterial({ color: 0x8a939e, roughness: 0.5, metalness: 0.5 })
       );
       ring.rotation.x = Math.PI / 2;
-      ring.position.y = -0.15 - tr * 0.22;
+      ring.position.y = -0.2 - tr * 0.2;
       dockTunnel.add(ring);
       tunRings.push(ring);
     }
@@ -3697,10 +3713,10 @@
       new THREE.MeshStandardMaterial({ color: 0xff6a2a, roughness: 0.55, metalness: 0.2 })
     );
     tunCollar.rotation.x = Math.PI / 2;
-    tunCollar.position.y = -1.0;
+    tunCollar.position.y = -1.2;
     dockTunnel.add(tunCollar);
     dockTunnel.position.set(0, -Hh * 0.72 - 0.3, 0);
-    dockTunnel.scale.y = 0.25;
+    dockTunnel.scale.y = 1;
     dockTunnel.visible = false;
     group.add(dockTunnel);
 
@@ -3718,7 +3734,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
@@ -5608,7 +5624,17 @@
       rbb.add(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 8), MAT.metal, m4([0, -0.55, 0]));
       rbb.add(new THREE.ConeGeometry(0.13, 0.26, 8), MAT.orange, m4([0, -1.05, 0], [Math.PI, 0, 0]));
       rig.add(rbb.mesh('rover-drill'));
-      rig.position.set(0.55, 0.62, 1.28);
+      /* 钻具托架：与车体相连，避免看起来悬空 */
+      var rigMount = new THREE.Group();
+      var rmb = new Batch();
+      rmb.add(new THREE.BoxGeometry(0.46, 0.18, 0.46), MAT.metalDark, m4([0, 0.02, 0]));
+      rmb.add(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 8), MAT.metal, m4([0, -0.2, 0]));
+      rmb.add(new THREE.BoxGeometry(0.5, 0.1, 0.16), MAT.metal, m4([0, 0.12, 0]));
+      rigMount.add(rmb.mesh('drill-mount'));
+      rigMount.position.set(0.55, 0.72, 1.28);
+      g.add(rigMount);
+
+      rig.position.set(0.55, 0.52, 1.28);
       rig.visible = false;
       g.add(rig);
       W.layers.roverDrill = rig;
@@ -6809,19 +6835,27 @@
           var bellyLocal = -(sky.hgt * 0.72) - 0.35;
           var bellyWorld = sky.alt + bellyLocal;
           /* 管道最多到舱顶上方 0.4 m，不会插进居住舱 */
-          var fullLen = Math.max(2, bellyWorld - (domeY + 0.4));
+          var fullLen = Math.max(2, bellyWorld - (domeY + 1.2));
           var tl = Math.max(0.12, fullLen * ext);
 
           if (el.tunnel) {
             el.tunnel.visible = ext > 0.02;
             el.tunnel.position.y = bellyLocal;
-            el.tunnel.scale.y = tl;
-            if (el.collar) el.collar.position.y = -tl;
+            el.tunnel.scale.set(1, 1, 1);
+            /* 筒体：按长度缩放（网格高 1，顶端在 0） */
+            if (el.tube) {
+              el.tube.scale.y = tl;
+              el.tube.position.y = -tl / 2;
+            }
+            /* 环箍：沿长度均布 */
             if (el.tunnelRings) {
-              for (var ri3 = 0; ri3 < el.tunnelRings.length; ri3++) {
-                el.tunnelRings[ri3].position.y = -0.15 - ri3 * (tl * 0.78 / el.tunnelRings.length);
+              var rn = el.tunnelRings.length;
+              for (var ri3 = 0; ri3 < rn; ri3++) {
+                el.tunnelRings[ri3].position.y = -tl * (ri3 + 1) / (rn + 1);
               }
             }
+            /* 末端对接环贴在管底 */
+            if (el.collar) el.collar.position.y = -tl;
           }
 
           /* 轿厢：管道出来后才出现，在管道内上下 */
@@ -6856,7 +6890,7 @@
             var rig2 = W.layers.roverDrill;
             rig2.visible = true;
             var out = dprog < 0.22 ? dprog / 0.22 : (dprog > 0.74 ? Math.max(0, 1 - (dprog - 0.74) / 0.26) : 1);
-            rig2.position.y = 0.62 - out * 0.42;
+            rig2.position.y = 0.52 - out * 0.26;
             if (dprog > 0.22 && dprog < 0.74) rig2.rotation.y += dt * 11;
           }
           /* 扬尘：钻点处喷出 */
