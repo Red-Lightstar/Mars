@@ -3136,7 +3136,7 @@
     [[L * 0.20, SW * 0.34], [L * 0.30, SW * 0.26], [L * 0.38, SW * 0.16]].forEach(function (ap, ai) {
       [-1, 1].forEach(function (sd) {
         b.add(new THREE.BoxGeometry(L * 0.075, 0.55, ap[1] * 0.5), MAT.hullWhite,
-          m4([ap[0], -Hh * 0.18 + ai * 0.35, sd * ap[1] * 0.42], [0, 0, sd * 0.10]));
+          m4([ap[0], -Hh * 0.18 + ai * 0.35, sd * (hullHalfW(ap[0]) * 0.97)], [0, 0, sd * 0.10]));
       });
     });
 
@@ -3265,14 +3265,15 @@
 
 
     /* 平面半宽：用于把舷侧件贴到收窄的舰体表面 */
-    var HALF_PLAN = [
-      [-L * 0.50, SW * 0.30], [L * 0.10, SW * 0.50], [L * 0.30, SW * 0.42],
-      [L * 0.44, SW * 0.20], [L * 0.50, 0]
-    ];
     function hullHalfW(x) {
+      /* 与 hullPlan 一致的折线（每次调用重建，避免提升顺序问题） */
+      var pts = [
+        [-L * 0.50, SW * 0.30], [L * 0.10, SW * 0.50], [L * 0.30, SW * 0.42],
+        [L * 0.44, SW * 0.20], [L * 0.50, 0]
+      ];
       var px = Math.max(-L * 0.5, Math.min(L * 0.5, x));
-      for (var i = 0; i < HALF_PLAN.length - 1; i++) {
-        var a = HALF_PLAN[i], b = HALF_PLAN[i + 1];
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1];
         if (px >= a[0] && px <= b[0]) {
           var tt = (px - a[0]) / ((b[0] - a[0]) || 1);
           return a[1] + (b[1] - a[1]) * tt;
@@ -3402,18 +3403,18 @@
         /* 小舷窗（自发光） */
         greebleLayer.add(new THREE.BoxGeometry(0.7, 0.34, 0.1),
           new THREE.MeshStandardMaterial({ color: 0xcfeaff, emissive: 0x2f7fb8, emissiveIntensity: 1.1, roughness: 0.3 }),
-          m4([svx + L * 0.014, sy, sd * (SW * 0.455)]));
+          m4([svx + L * 0.014, sy, sd * (hullHalfW(svx) * 1.002)]));
         /* 检修梯（每 4 个来一部） */
         if (sv % 4 === 0) {
           for (var rl2 = 0; rl2 < 6; rl2++) {
             greebleLayer.add(new THREE.BoxGeometry(0.05, 0.05, 0.5), MAT.engineMetal,
-              m4([svx, sy - 0.9 + rl2 * 0.32, sd * (SW * 0.462)]));
+              m4([svx, sy - 0.9 + rl2 * 0.32, sd * (hullHalfW(svx) * 1.008)]));
           }
         }
         /* 救生舱（每 5 个一个） */
         if (sv % 5 === 2) {
           greebleLayer.add(new THREE.CylinderGeometry(0.6, 0.6, 2.2, 10), MAT.accentRed,
-            m4([svx, sy + 0.9, sd * (SW * 0.472)], [0, 0, Math.PI / 2]));
+            m4([svx, sy + 0.9, sd * (hullHalfW(svx) * 1.02)], [0, 0, Math.PI / 2]));
         }
       });
     }
@@ -3423,6 +3424,11 @@
       var anx = -L * 0.34 + (grnd() - 0.3) * L * 0.20;
       var anz = (grnd() - 0.5) * SW * 0.30;
       var anh = 2.0 + grnd() * 4.5;
+      /* 小天线：底座 + 立杆 + 顶灯 */
+      greebleLayer.add(new THREE.CylinderGeometry(0.42, 0.55, 0.22, 10), MAT.hullGrey,
+        m4([anx, Hh * 0.30 + 9.5, anz]));
+      greebleLayer.add(new THREE.CylinderGeometry(0.14, 0.22, 0.7, 8), MAT.hullGrey,
+        m4([anx, Hh * 0.30 + 9.95, anz]));
       greebleLayer.add(new THREE.CylinderGeometry(0.06, 0.10, anh, 6), MAT.engineMetal,
         m4([anx, Hh * 0.30 + 9.6 + anh / 2, anz]));
       greebleLayer.add(new THREE.SphereGeometry(0.16, 6, 5), MAT.growLight,
@@ -3466,7 +3472,7 @@
       var elx2 = -L * 0.40 + el2 * (L * 0.10);
       [-1, 1].forEach(function (sd) {
         sciFiLayer.add(new THREE.BoxGeometry(L * 0.075, 0.09, 0.12), glowCyan,
-          m4([elx2, Hh * 0.30 + 0.46, sd * (SW * 0.466)]));
+          m4([elx2, Hh * 0.30 + 0.46, sd * (hullHalfW(elx2) * 1.01)]));
       });
     }
 
@@ -3505,9 +3511,9 @@
       var sex = -L * 0.42 + se * (L * 0.09);
       [-1, 1].forEach(function (sd) {
         sciFiLayer.add(new THREE.CylinderGeometry(0.42, 0.52, 0.22, 10), MAT.hullDark,
-          m4([sex, Hh * 0.30 + 0.30, sd * (SW * 0.40)]));
+          m4([sex, Hh * 0.30 + 0.30, sd * (hullHalfW(sex) * 0.93)]));
         sciFiLayer.add(new THREE.SphereGeometry(0.28, 10, 8), glowCyan,
-          m4([sex, Hh * 0.30 + 0.46, sd * (SW * 0.40)]));
+          m4([sex, Hh * 0.30 + 0.46, sd * (hullHalfW(sex) * 0.93)]));
       });
     }
 
@@ -6835,7 +6841,7 @@
           var bellyLocal = -(sky.hgt * 0.72) - 0.35;
           var bellyWorld = sky.alt + bellyLocal;
           /* 管道最多到舱顶上方 0.4 m，不会插进居住舱 */
-          var fullLen = Math.max(2, bellyWorld - (domeY + 1.2));
+          var fullLen = Math.max(2, bellyWorld - (domeY + 2.6));
           var tl = Math.max(0.12, fullLen * ext);
 
           if (el.tunnel) {
