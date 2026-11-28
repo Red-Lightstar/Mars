@@ -2623,6 +2623,442 @@
 </script>
 
 <script>
+/* ==== carrier.js ==== */
+/* =====================================================================
+ * carrier.js — 浮空母舰（战列巡洋舰）单体模型
+ * 供 index.html（基地场景）与 units.html（单体档案）共用
+ * buildCarrierUnit(THREE) -> THREE.Group
+ *   group.userData.sky = { turrets, beacons, elevator, len, wid, hgt, ... }
+ * ===================================================================== */
+(function (global) {
+  'use strict';
+
+  function buildCarrierUnit(THREE) {
+    var TAU = Math.PI * 2;
+    var V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
+
+    /* 矩阵：位置 + 欧拉角(rad) + 缩放 */
+    function m4(pos, rot, scl) {
+      var m = new THREE.Matrix4();
+      var q = new THREE.Quaternion();
+      if (rot) q.setFromEuler(new THREE.Euler(rot[0] || 0, rot[1] || 0, rot[2] || 0));
+      m.compose(
+        new THREE.Vector3(pos ? pos[0] : 0, pos ? pos[1] : 0, pos ? pos[2] : 0),
+        q,
+        new THREE.Vector3(scl ? scl[0] : 1, scl ? scl[1] : 1, scl ? scl[2] : 1)
+      );
+      return m;
+    }
+
+    /* 按材质合并的批次，减少 draw call */
+    function Batch() {
+      this.groups = new Map();
+    }
+    Batch.prototype.add = function (geo, mat, matrix) {
+      var g = geo;
+      if (matrix) g = g.clone().applyMatrix4(matrix);
+      if (!this.groups.has(mat)) this.groups.set(mat, []);
+      this.groups.get(mat).push(g.index ? g.toNonIndexed() : g);
+      return this;
+    };
+    Batch.prototype.mesh = function (name) {
+      var out = new THREE.Group();
+      out.name = name || 'batch';
+      var self = this;
+      this.groups.forEach(function (geos, mat) {
+        var merged = mergeGeos(THREE, geos);
+        if (merged) out.add(new THREE.Mesh(merged, mat));
+      });
+      return out;
+    };
+
+    function mergeGeos(THREE, geos) {
+      var total = 0, hasNormal = true, hasUV = true, i;
+      for (i = 0; i < geos.length; i++) {
+        var a = geos[i].attributes;
+        total += a.position.count;
+        if (!a.normal) hasNormal = false;
+        if (!a.uv) hasUV = false;
+      }
+      if (!total) return null;
+      var pos = new Float32Array(total * 3);
+      var nor = hasNormal ? new Float32Array(total * 3) : null;
+      var uv = hasUV ? new Float32Array(total * 2) : null;
+      var o3 = 0, o2 = 0;
+      for (i = 0; i < geos.length; i++) {
+        var at = geos[i].attributes;
+        pos.set(at.position.array, o3);
+        if (nor && at.normal) nor.set(at.normal.array, o3);
+        if (uv && at.uv) uv.set(at.uv.array, o2);
+        o3 += at.position.count * 3;
+        o2 += at.position.count * 2;
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (nor) g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (!nor) g.computeVertexNormals();
+      return g;
+    }
+
+    /* 舰体专用材质（避免全船一个白） */
+    var MAT = {
+      hullWhite: new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.42, metalness: 0.22 }),
+      hullGrey: new THREE.MeshStandardMaterial({ color: 0x9aa6b4, roughness: 0.55, metalness: 0.35 }),
+      hullDark: new THREE.MeshStandardMaterial({ color: 0x3d4650, roughness: 0.62, metalness: 0.42 }),
+      hullBlue: new THREE.MeshStandardMaterial({ color: 0x5c7f9e, roughness: 0.38, metalness: 0.5 }),
+      engineMetal: new THREE.MeshStandardMaterial({ color: 0xb7bcc4, roughness: 0.28, metalness: 0.92 }),
+      accentRed: new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6, metalness: 0.2 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x9fd6e8, roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.55 }),
+      cabinDark: new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.9 }),
+      growLight: new THREE.MeshStandardMaterial({ color: 0xfff2f6, emissive: 0xffc7d8, emissiveIntensity: 1.6, roughness: 0.4 })
+    };
+
+
+    var group = new THREE.Group();
+    group.name = 'skybase';
+
+    var L = 118, SW = 30, Hh = 7.2;     /* 长 / 宽 / 舰体高 */
+    var b = new Batch();
+
+    /* ===== 主舰体：尖艏楔形平面，分三层叠出体积 ===== */
+    function hullPlan(scaleW, noseZ, tailZ) {
+      var s2 = new THREE.Shape();
+      s2.moveTo(-L / 2, -SW * 0.30 * scaleW);           /* 艉左 */
+      s2.lineTo(L * 0.10, -SW * 0.50 * scaleW);         /* 舯部最宽 */
+      s2.lineTo(L * 0.30, -SW * 0.42 * scaleW);
+      s2.lineTo(L * 0.44, -SW * 0.20 * scaleW);
+      s2.lineTo(L * 0.50 + noseZ, 0);                    /* 尖艏 */
+      s2.lineTo(L * 0.44, SW * 0.20 * scaleW);
+      s2.lineTo(L * 0.30, SW * 0.42 * scaleW);
+      s2.lineTo(L * 0.10, SW * 0.50 * scaleW);
+      s2.lineTo(-L / 2, SW * 0.30 * scaleW);
+      s2.lineTo(-L / 2, -SW * 0.30 * scaleW);
+      return s2;
+    }
+
+    /* 下层船体（略窄） */
+    var lower = new THREE.ExtrudeGeometry(hullPlan(0.86, 0, 0), { depth: Hh * 0.45, bevelEnabled: false, curveSegments: 1 });
+    lower.rotateX(-Math.PI / 2);
+    lower.translate(0, -Hh * 0.72, 0);
+    b.add(lower, MAT.hullGrey, m4([0, 0, 0]));
+
+    /* 主甲板层 */
+    var mainHull = new THREE.ExtrudeGeometry(hullPlan(1.0, 0, 0), { depth: Hh * 0.55, bevelEnabled: false, curveSegments: 1 });
+    mainHull.rotateX(-Math.PI / 2);
+    mainHull.translate(0, -Hh * 0.27, 0);
+    b.add(mainHull, MAT.hullWhite, m4([0, 0, 0]));
+
+    /* 中央脊背（抬高一层，形成两侧"沟槽"） */
+    var spine = new THREE.ExtrudeGeometry(hullPlan(0.42, L * 0.06, 0), { depth: Hh * 0.34, bevelEnabled: false, curveSegments: 1 });
+    spine.rotateX(-Math.PI / 2);
+    spine.translate(0, Hh * 0.28, 0);
+    b.add(spine, MAT.hullGrey, m4([0, 0, 0]));
+
+    /* 飞行甲板面（覆盖主甲板） */
+    var deck = new THREE.ExtrudeGeometry(hullPlan(0.99, 0, 0), { depth: 0.7, bevelEnabled: false, curveSegments: 1 });
+    deck.rotateX(-Math.PI / 2);
+    deck.translate(0, Hh * 0.28, 0);
+    b.add(deck, MAT.hullDark, m4([0, 0, 0]));
+
+    /* 甲板中线与边线 */
+    for (var dl = 0; dl < 14; dl++) {
+      var dx = -L * 0.42 + dl * (L * 0.062);
+      b.add(new THREE.BoxGeometry(L * 0.030, 0.10, 0.9), MAT.hullWhite, m4([dx, Hh * 0.28 + 0.4, 0]));
+    }
+    for (var el = 0; el < 30; el++) {
+      var ex = -L * 0.45 + el * (L * 0.031);
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(0.55, 0.14, 0.35), MAT.growLight,
+          m4([ex, Hh * 0.28 + 0.4, sd * SW * 0.455]));
+      });
+    }
+
+    /* ===== 舰艏：尖锐剖首 + 传感器缝 ===== */
+
+    /* ===== 舰岛（后三分之一，棱角分明） ===== */
+    var IZ = SW * 0.16, IX = -L * 0.10;
+    b.add(new THREE.BoxGeometry(L * 0.18, 3.2, SW * 0.30), MAT.hullWhite, m4([IX, Hh * 0.28 + 1.9, IZ]));
+    b.add(new THREE.BoxGeometry(L * 0.12, 2.4, SW * 0.22), MAT.hullGrey, m4([IX - L * 0.01, Hh * 0.28 + 4.7, IZ]));
+    b.add(new THREE.BoxGeometry(L * 0.07, 1.8, SW * 0.16), MAT.hullWhite, m4([IX - L * 0.02, Hh * 0.28 + 6.8, IZ]));
+    /* 舰桥窗带（三道） */
+    [1.9, 4.7, 6.8].forEach(function (wy, wi) {
+      var ww = wi === 0 ? L * 0.18 : (wi === 1 ? L * 0.12 : L * 0.07);
+      b.add(new THREE.BoxGeometry(ww * 1.02, 0.8, SW * (wi === 0 ? 0.30 : wi === 1 ? 0.22 : 0.16) + 0.1),
+        MAT.glass, m4([IX - L * 0.01 * wi, Hh * 0.28 + wy + 0.5, IZ]));
+    });
+    /* 桅杆与雷达 */
+    b.add(new THREE.CylinderGeometry(0.28, 0.42, 9, 8), MAT.hullDark, m4([IX - L * 0.02, Hh * 0.28 + 12.4, IZ]));
+    b.add(new THREE.BoxGeometry(6.5, 0.35, 1.2), MAT.hullGrey, m4([IX - L * 0.02, Hh * 0.28 + 16.4, IZ]));
+    b.add(new THREE.TorusGeometry(2.2, 0.16, 5, 18), MAT.hullDark, m4([IX - L * 0.02, Hh * 0.28 + 18.0, IZ], [Math.PI / 2, 0, 0]));
+
+    /* ===== 两舷机库：内凹 + 橙色框 + 内部暗腔 ===== */
+    for (var hd = 0; hd < 3; hd++) {
+      var hx = -L * 0.30 + hd * (L * 0.13);
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(L * 0.095, 3.4, 0.5), MAT.hullDark,
+          m4([hx, -1.4, sd * SW * 0.47]));
+        b.add(new THREE.BoxGeometry(L * 0.105, 3.7, 0.18), MAT.accentRed,
+          m4([hx, -1.4, sd * (SW * 0.47 + 0.22)]));
+        /* 机库内部暗腔（缩进一块深色） */
+        b.add(new THREE.BoxGeometry(L * 0.075, 2.6, 0.3), new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.9 }),
+          m4([hx, -1.4, sd * (SW * 0.44)]));
+      });
+    }
+
+    /* ===== 舷侧装甲板与分板缝 ===== */
+    for (var ap = 0; ap < 12; ap++) {
+      var apx = -L * 0.44 + ap * (L * 0.075);
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(L * 0.062, 2.4, 0.55), MAT.hullGrey,
+          m4([apx, 0.9, sd * (SW * 0.455)], [0, 0, sd * 0.06]));
+        b.add(new THREE.BoxGeometry(L * 0.004, 3.2, 0.06), MAT.hullDark,
+          m4([apx + L * 0.037, 0.4, sd * (SW * 0.472)]));
+      });
+    }
+
+    /* ===== 尾部：六台主发动机 + 双立鳍 ===== */
+    var pods = [];
+    for (var e2 = 0; e2 < 6; e2++) {
+      var ez = (e2 - 2.5) * (SW * 0.155);
+      b.add(new THREE.CylinderGeometry(1.5, 1.7, 5.0, 16), MAT.engineMetal,
+        m4([-L / 2 - 2.6, -1.0, ez], [0, 0, Math.PI / 2]));
+      b.add(new THREE.CylinderGeometry(2.3, 1.4, 2.2, 18, 1, true), MAT.hullDark,
+        m4([-L / 2 - 5.6, -1.0, ez], [0, 0, Math.PI / 2]));
+      pods.push([-L / 2 - 6.8, ez]);
+    }
+    [-1, 1].forEach(function (sd) {
+      b.add(new THREE.BoxGeometry(L * 0.075, 6.0, 0.7), MAT.hullWhite,
+        m4([-L * 0.44, 4.2, sd * SW * 0.22], [0, 0, 0.28]));
+      b.add(new THREE.BoxGeometry(L * 0.05, 2.2, 0.72), MAT.accentRed,
+        m4([-L * 0.44, 6.6, sd * SW * 0.22], [0, 0, 0.28]));
+    });
+
+    /* ===== 甲板设备：炮塔 × 3 + 升降平台 ===== */
+    var turrets = [];
+    for (var tt = 0; tt < 3; tt++) {
+      var tgx = L * 0.06 + (tt - 1) * L * 0.12;
+      var tgz = (tt % 2 === 0 ? -1 : 1) * SW * 0.30;
+      var tgy = Hh * 0.28 + 0.7;
+      b.add(new THREE.CylinderGeometry(1.3, 1.6, 0.4, 14), MAT.hullDark, m4([tgx, tgy, tgz]));
+      var tur = new THREE.Group();
+      var tb = new Batch();
+      tb.add(new THREE.CylinderGeometry(1.1, 1.15, 0.9, 14), MAT.hullWhite, m4([0, 0.45, 0]));
+      tb.add(new THREE.BoxGeometry(1.6, 0.75, 1.9), MAT.hullGrey, m4([0, 1.1, 0]));
+      [-0.38, 0.38].forEach(function (bz) {
+        var bar = new THREE.CylinderGeometry(0.13, 0.13, 2.8, 8);
+        bar.rotateX(Math.PI / 2);
+        tb.add(bar, MAT.hullDark, m4([0, 1.15, bz + 1.7]));
+      });
+      tur.add(tb.mesh('turret'));
+      tur.position.set(tgx, tgy + 0.2, tgz);
+      group.add(tur);
+      turrets.push(tur);
+    }
+
+    /* ===== 腹部：中央龙骨 + 肋骨 + 两条管线槽（不再是一块平板） ===== */
+    b.add(new THREE.BoxGeometry(L * 0.88, 1.1, 2.2), MAT.hullGrey, m4([-L * 0.02, -Hh * 0.74, 0]));
+    b.add(new THREE.BoxGeometry(L * 0.92, 0.5, 4.6), MAT.hullDark, m4([-L * 0.02, -Hh * 0.90, 0]));
+    for (var rb = 0; rb < 16; rb++) {
+      var rbx = -L * 0.44 + rb * (L * 0.057);
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(1.0, 1.5, 0.55), MAT.hullGrey,
+          m4([rbx, -Hh * 0.62, sd * SW * 0.16]));
+        /* 管线槽 */
+        b.add(new THREE.BoxGeometry(1.6, 0.28, 0.28), MAT.hullDark,
+          m4([rbx, -Hh * 0.55, sd * SW * 0.27]));
+      });
+    }
+
+    /* ===== 舰艏：脊线 + 分层装甲（参考图左圈的尖艏） ===== */
+    /* 背脊板：从舯部一路收到舰艏 */
+    var spinePts = [
+      [-L * 0.10, SW * 0.11], [L * 0.10, SW * 0.10], [L * 0.26, SW * 0.075], [L * 0.40, SW * 0.03]
+    ];
+    for (var sp2 = 0; sp2 < spinePts.length - 1; sp2++) {
+      var a0 = spinePts[sp2], a1 = spinePts[sp2 + 1];
+      var segLen = a1[0] - a0[0];
+      var segW = (a0[1] + a1[1]) / 2;
+      b.add(new THREE.BoxGeometry(segLen, 0.9, segW * 2), MAT.hullWhite,
+        m4([(a0[0] + a1[0]) / 2, Hh * 0.30 + 0.5, 0]));
+    }
+    /* 艏部中脊鳍 */
+    b.add(new THREE.BoxGeometry(L * 0.26, 0.7, 0.42), MAT.hullGrey,
+      m4([L * 0.26, Hh * 0.30 + 1.2, 0], [0, 0, -0.02]));
+    /* 分层装甲片（艏部三段，逐段收窄） */
+    [[L * 0.20, SW * 0.34], [L * 0.30, SW * 0.26], [L * 0.38, SW * 0.16]].forEach(function (ap, ai) {
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(L * 0.075, 0.55, ap[1] * 0.5), MAT.hullWhite,
+          m4([ap[0], -Hh * 0.18 + ai * 0.35, sd * ap[1] * 0.42], [0, 0, sd * 0.10]));
+      });
+    });
+
+    /* ===== 舷侧机库块（参考图左下的凸出体） ===== */
+    for (var sb = 0; sb < 2; sb++) {
+      var sbx = -L * 0.20 + sb * L * 0.16;
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(L * 0.115, 3.0, 3.4), MAT.hullWhite,
+          m4([sbx, -0.7, sd * (SW * 0.46 + 1.6)]));
+        /* 开口：深色内凹 + 橙色上框 */
+        b.add(new THREE.BoxGeometry(L * 0.085, 1.9, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.9 }),
+          m4([sbx, -1.0, sd * (SW * 0.46 + 3.15)]));
+        b.add(new THREE.BoxGeometry(L * 0.10, 0.32, 0.42), MAT.accentRed,
+          m4([sbx, 0.6, sd * (SW * 0.46 + 3.15)]));
+        /* 块体顶部设备 */
+        b.add(new THREE.BoxGeometry(L * 0.05, 0.7, 1.2), MAT.hullGrey,
+          m4([sbx - L * 0.02, 0.9, sd * (SW * 0.46 + 1.6)]));
+      });
+    }
+
+    /* ===== 尾部上层建筑群（参考图右圈：堆叠模块 + 侧撑 + 天线） ===== */
+    /* ===== 尾部：高耸阶梯塔楼 + 横向翼板 + 桅杆群（对照参考图末段） ===== */
+    var RX = -L * 0.32;
+    var baseY = Hh * 0.30;
+
+    /* 塔楼四层：逐层收进，总高约 11 m */
+    var tiers = [
+      [L * 0.215, 2.6, SW * 0.50, 1.3],
+      [L * 0.165, 2.8, SW * 0.38, 4.0],
+      [L * 0.115, 2.4, SW * 0.27, 6.6],
+      [L * 0.070, 1.9, SW * 0.18, 8.9]
+    ];
+    tiers.forEach(function (tf, ti) {
+      b.add(new THREE.BoxGeometry(tf[0], tf[1], tf[2]), ti % 2 ? MAT.hullGrey : MAT.hullWhite,
+        m4([RX, baseY + tf[3] + tf[1] / 2, 0]));
+      /* 每层腰线 + 窗带 */
+      b.add(new THREE.BoxGeometry(tf[0] * 1.02, 0.16, tf[2] * 1.02), MAT.hullDark,
+        m4([RX, baseY + tf[3] + tf[1], 0]));
+      b.add(new THREE.BoxGeometry(tf[0] * 0.96, tf[1] * 0.34, tf[2] + 0.12), MAT.glass,
+        m4([RX - tf[0] * 0.02, baseY + tf[3] + tf[1] * 0.62, 0]));
+      /* 侧向小设备（错落，避免重复感） */
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(tf[0] * 0.30, 0.55, 0.9), MAT.hullGrey,
+          m4([RX - tf[0] * 0.12, baseY + tf[3] + tf[1] * 0.30, sd * (tf[2] / 2 + 0.5)]));
+      });
+      /* 前向斜撑板（从塔身往下斜到甲板，参考图里明显） */
+      if (ti < 3) {
+        [-1, 1].forEach(function (sd) {
+          b.add(new THREE.BoxGeometry(tf[0] * 0.55, 0.35, 0.9), MAT.hullWhite,
+            m4([RX + tf[0] * 0.42, baseY + tf[3] + tf[1] * 0.35, sd * tf[2] * 0.30], [0, 0, -0.55]));
+        });
+      }
+    });
+
+    /* 横向翼板：从第二层向两侧伸出，端部带立鳍（参考图最上方的横向片） */
+    var wingY = baseY + 4.0 + 2.8 * 0.62;
+    [-1, 1].forEach(function (sd) {
+      b.add(new THREE.BoxGeometry(L * 0.135, 0.4, SW * 0.52), MAT.hullWhite,
+        m4([RX - L * 0.01, wingY, sd * (SW * 0.30)], [0, 0, sd * 0.07]));
+      /* 翼下加强肋 */
+      for (var wr = 0; wr < 4; wr++) {
+        b.add(new THREE.BoxGeometry(0.5, 0.7, SW * 0.10), MAT.hullDark,
+          m4([RX - L * 0.05 + wr * L * 0.03, wingY - 0.5, sd * (SW * 0.36)]));
+      }
+      /* 翼端立鳍 */
+      b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
+        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.54)], [0, 0, sd * 0.18]));
+      b.add(new THREE.BoxGeometry(L * 0.045, 1.0, 0.38), MAT.accentRed,
+        m4([RX - L * 0.03, wingY + 2.3, sd * (SW * 0.55)], [0, 0, sd * 0.18]));
+    });
+
+    /* 桅杆群：三根不同高度，中间最高，顶部带横杆阵列 */
+    var masts = [[-L * 0.02, 12.5, 0], [-L * 0.075, 9.8, SW * 0.13], [-L * 0.075, 9.8, -SW * 0.13]];
+    masts.forEach(function (mz, mi) {
+      b.add(new THREE.CylinderGeometry(0.16, 0.28, mz[1], 8), MAT.hullDark,
+        m4([RX + mz[0], baseY + 9.6 + mz[1] / 2, mz[2]]));
+      b.add(new THREE.BoxGeometry(mi === 0 ? 6.0 : 3.4, 0.28, 0.8), MAT.hullGrey,
+        m4([RX + mz[0], baseY + 9.6 + mz[1], mz[2]]));
+      b.add(new THREE.SphereGeometry(0.35, 8, 6), MAT.growLight,
+        m4([RX + mz[0], baseY + 9.6 + mz[1] + 0.5, mz[2]]));
+    });
+
+    /* 尾部发动机舱：宽体块 + 六孔端板 */
+    b.add(new THREE.BoxGeometry(L * 0.075, 3.4, SW * 0.86), MAT.hullGrey,
+      m4([-L * 0.475, -1.1, 0]));
+    b.add(new THREE.BoxGeometry(L * 0.02, 3.0, SW * 0.80), MAT.hullDark,
+      m4([-L * 0.515, -1.1, 0]));
+
+    /* 尾部外伸悬臂（左右各一，参考图末端的横向突出） */
+    [-1, 1].forEach(function (sd) {
+      b.add(new THREE.BoxGeometry(L * 0.115, 1.3, 3.2), MAT.hullWhite,
+        m4([-L * 0.40, 0.4, sd * (SW * 0.50 + 1.4)], [0, 0, 0]));
+      b.add(new THREE.BoxGeometry(L * 0.09, 0.5, 1.4), MAT.hullDark,
+        m4([-L * 0.40, -0.4, sd * (SW * 0.50 + 2.4)]));
+      /* 悬臂端灯 */
+      b.add(new THREE.BoxGeometry(0.5, 0.24, 0.5), MAT.growLight,
+        m4([-L * 0.45, 0.9, sd * (SW * 0.50 + 2.6)]));
+    });
+
+    group.add(b.mesh('skybase-hull'));
+
+    /* ===== 底部：收放式连接电梯（不是管道） ===== */
+    /* 井道口：舰腹一个方形舱口 + 四角导轨 + 绞盘 */
+    var EHX = 0, EHZ = 0, EHY = -Hh * 0.72;
+    b.add(new THREE.BoxGeometry(7.0, 0.6, 7.0), MAT.hullDark, m4([EHX, EHY, EHZ]));
+    b.add(new THREE.BoxGeometry(6.0, 0.3, 6.0), new THREE.MeshStandardMaterial({ color: 0x10151b, roughness: 0.9 }),
+      m4([EHX, EHY - 0.35, EHZ]));
+    /* 四根导轨（从舱口向下，长度随电梯行程） */
+    var rails = new THREE.Group();
+    var railMat = MAT.engineMetal;
+    [[-1, -1], [-1, 1], [1, 1], [1, -1]].forEach(function (c) {
+      var rl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1, 0.16), railMat);
+      rl.position.set(EHX + c[0] * 2.6, EHY - 0.5, EHZ + c[1] * 2.6);
+      rails.add(rl);
+    });
+    /* 绞盘罩 */
+    [[-1, -1], [-1, 1], [1, 1], [1, -1]].forEach(function (c) {
+      b.add(new THREE.CylinderGeometry(0.5, 0.5, 0.6, 12), MAT.hullGrey,
+        m4([EHX + c[0] * 3.2, EHY + 0.5, EHZ + c[1] * 3.2], [Math.PI / 2, 0, 0]));
+    });
+
+    /* 电梯轿厢：可见的"电梯" —— 门、窗、顶灯、护栏 */
+    var car = new THREE.Group();
+    var cb = new Batch();
+    cb.add(new THREE.BoxGeometry(4.4, 3.0, 4.4), MAT.hullWhite, m4([0, 0, 0]));
+    /* 四面观察窗 */
+    [[0, 2.25], [0, -2.25], [2.25, 0], [-2.25, 0]].forEach(function (w, wi) {
+      var wg = new THREE.BoxGeometry(wi < 2 ? 3.4 : 0.12, 1.5, wi < 2 ? 0.12 : 3.4);
+      cb.add(wg, MAT.glass, m4([w[0], 0.35, w[1]]));
+    });
+    /* 双开门（正对 +Z） */
+    [-1, 1].forEach(function (sd) {
+      cb.add(new THREE.BoxGeometry(1.9, 2.4, 0.12), MAT.hullGrey, m4([sd * 1.0, -0.2, 2.26]));
+    });
+    cb.add(new THREE.BoxGeometry(4.0, 0.12, 4.0), MAT.hullDark, m4([0, -1.55, 0]));
+    cb.add(new THREE.BoxGeometry(4.5, 0.16, 4.5), MAT.growLight, m4([0, 1.55, 0]));
+    car.add(cb.mesh('elevator-car'));
+    group.add(car);
+    group.add(rails);
+
+    /* 井道口警示灯 */
+    var beacons = [];
+    [[-1, -1], [-1, 1], [1, 1], [1, -1]].forEach(function (c) {
+      var bm = new THREE.MeshStandardMaterial({
+        color: 0x9fe0ff, emissive: 0x1f6fa0, emissiveIntensity: 2.0, roughness: 0.4
+      });
+      var bs = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), bm);
+      bs.position.set(EHX + c[0] * 3.6, EHY + 0.7, EHZ + c[1] * 3.6);
+      group.add(bs);
+      beacons.push(bs);
+    });
+
+    group.position.set(0, 115, 0);
+    var skyRef = {
+      group: group, turrets: turrets, beacons: beacons,
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ] },
+      len: L, wid: SW, hgt: Hh, legs: []
+    };
+    group.userData.sky = skyRef;
+    return group;
+  }
+
+  global.buildCarrierUnit = buildCarrierUnit;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+
+<script>
 /* ==== units_ui.js ==== */
 /* =====================================================================
  *  units_ui.js —— 单体展示页（重写版：渲染配置与基地场景保持一致）
@@ -2642,6 +3078,7 @@
 
   var state = { labels: true, wire: false, spin: true, section: false, flame: false, dims: true };
   var dimGroup, dimLabels = [];
+  var carrier = null;
   var dustRef = null;
 
   var META = {
@@ -2649,6 +3086,11 @@
       cn: '「祝融」巡视车', en: 'SURFACE ROVER · 6-WHEEL',
       size: '全长 3.6 m ／ 宽 2.9 m ／ 高 2.6 m ／ 6 × 独立驱动轮',
       note: '摇臂-转向架悬架让六个轮子各自贴地；钚-238 同位素电源不受尘暴与昼夜影响。'
+    },
+    carrier: {
+      cn: '「赤霄」浮空母舰', en: 'AEROSTAT CARRIER · 118 m CLASS',
+      size: '全长 118 m · 舷宽 30 m · 结构高 32 m · 停泊 72 m',
+      note: '双层装甲舰体 + 四层梯阶尾楼 + 横向翼板；底部设井道与作业电梯，可降至居住舱顶部。'
     },
     ship: {
       cn: '「赤霄」星际飞船', en: 'INTERPLANETARY SHIP · 50 m CLASS',
@@ -2775,10 +3217,31 @@
     rover = buildRoverUnit(THREE);
     ship = buildShipUnit(THREE);
     ship.position.y = 2.4;
+    carrier = (typeof buildCarrierUnit === 'function') ? buildCarrierUnit(THREE) : new THREE.Group();
+    carrier.position.set(0, 0, 0);
     srgbFix(rover);
     srgbFix(ship);
+    srgbFix(carrier);
     stage.add(rover);
     stage.add(ship);
+    stage.add(carrier);
+    carrier.visible = false;
+
+    /* 母舰部件标注 */
+    if (carrier) {
+      var csky = carrier.userData.sky || {};
+      function chs(id, title, x, y, z, desc) {
+        return { id: id, title: title, anchor: new THREE.Vector3(x, y, z), desc: desc, stats: [] };
+      }
+      carrier.userData.hotspots = [
+        chs('c1', '舰艏与脊线', 66, 6, 0, '尖锥剖首 + 三段递收脊板，降低迎风阻。'),
+        chs('c2', '舷侧机库块', 20, -0.7, 16, '两舷各两组凸出体，内凹开口供穿梭机进出。'),
+        chs('c3', '四层尾楼', -38, 14, 0, '指挥与雷达层，逐层收进，顶部横向翼板带端鳍。'),
+        chs('c4', '尾部发动机组', -56, -1, 0, '六台主发动机 + 宽体舱段。'),
+        chs('c5', '底部作业电梯', 0, -12, 0, '井道口下放轿厢，可降至居住舱圆顶 18.8 m。'),
+        chs('c6', '甲板炮塔', 7, 8, 9, '三座可旋转传感器/防御塔，缓慢扫描。')
+      ];
+    }
 
     /* 尺寸标注容器 */
     dimGroup = new THREE.Group();
@@ -2847,6 +3310,7 @@
   function hashModel() {
     try {
       var h = (location.hash || '') + (location.search || '');
+      if (/carrier/.test(h)) return 'carrier';
       return /ship/.test(h) ? 'ship' : 'rover';
     } catch (e) { return 'rover'; }
   }
@@ -2902,6 +3366,7 @@
     current = name;
     rover.visible = name === 'rover';
     ship.visible = name === 'ship';
+    if (carrier) carrier.visible = name === 'carrier';
 
     var meta = META[name];
     document.getElementById('mTitle').textContent = meta.cn;
@@ -2912,7 +3377,7 @@
       el.classList.toggle('on', el.getAttribute('data-model') === name);
     });
 
-    var host = name === 'rover' ? rover : ship;
+    var host = name === 'rover' ? rover : (name === 'ship' ? ship : carrier);
 
     /* 部件清单：点击即聚焦 + 弹说明 */
     var pl = document.getElementById('partList');
@@ -3001,7 +3466,7 @@
 
   /* 点击热点时，把相机拉近到该部件 */
   function focusPart(h) {
-    var host = current === 'rover' ? rover : ship;
+    var host = current === 'rover' ? rover : (current === 'ship' ? ship : carrier);
     var world = h.anchor.clone().applyMatrix4(host.matrixWorld);
     var dist = camera.position.distanceTo(controls.target);
     var dir = new THREE.Vector3().subVectors(camera.position, controls.target).normalize();
@@ -3023,7 +3488,7 @@
 
   function projectMarkers() {
     if (!state.labels || !current) return;
-    var host = current === 'rover' ? rover : ship;
+    var host = current === 'rover' ? rover : (current === 'ship' ? ship : carrier);
     var v = new THREE.Vector3();
     var w = window.innerWidth, h = window.innerHeight;
     markers.forEach(function (m) {
@@ -3136,7 +3601,7 @@
       pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
       pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      var host = current === 'rover' ? rover : ship;
+      var host = current === 'rover' ? rover : (current === 'ship' ? ship : carrier);
       var hits = raycaster.intersectObject(host, true);
       if (!hits.length) { closeCard(); return; }
       var p = hits[0].point, best = null, bestD = Infinity;
@@ -3247,7 +3712,7 @@
 
   window.addEventListener('error', function (ev) {
     var m = document.getElementById('loaderMsg');
-    if (m) { m.textContent = 'ERR: ' + ev.message + ' @' + ev.lineno; m.className = 'lm err'; }
+    if (m) { m.textContent = 'ERR: ' + ev.message + ' @' + ev.lineno + ' | ' + ((ev.error && ev.error.stack) ? ev.error.stack.split('\n').slice(0,3).join(' / ') : 'nostack'); m.className = 'lm err'; }
     var l = document.getElementById('loader');
     if (l) { l.style.display = 'flex'; l.style.opacity = '1'; }
   });
