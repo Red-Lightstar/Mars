@@ -4739,51 +4739,6 @@
       var rand = rng(99);
       var boxMats = [MAT.orange, MAT.white, MAT.metalWarm, MAT.metalDark];
 
-      /* 集装箱：固定网格布局（4 列 × 2 行），尺寸统一，绝不重叠 */
-      var layout = [];
-      var cols = 4, rows = 2;
-      var CW = 2.4, CD = 2.2, GAPX = 1.1, GAPZ = 1.4;
-      for (var ci = 0; ci < cols; ci++) {
-        for (var ri = 0; ri < rows; ri++) {
-          if (ri === 1 && ci === 3) continue;            /* 空一格，像真实现场 */
-          layout.push({
-            x: (ci - (cols - 1) / 2) * (CW + GAPX),
-            z: (ri - (rows - 1) / 2) * (CD + GAPZ) - 2,
-            h: 1.9 + ((ci + ri) % 2) * 0.5,
-            ry: (ri === 0 ? 0.06 : -0.04)
-          });
-        }
-      }
-      layout.forEach(function (c, i) {
-        var w = CW, d = CD, h = c.h, ry = c.ry, x = c.x, z = c.z;
-        var mat = boxMats[i % 4];
-        var base = new THREE.Matrix4().compose(
-          new THREE.Vector3(x, 0, z),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)),
-          new THREE.Vector3(1, 1, 1));
-        function put(geo, m, local) {
-          b.add(geo, m, base.clone().multiply(local));
-        }
-        put(new THREE.BoxGeometry(w, h, d), mat, m4([0, h / 2, 0]));
-        put(new THREE.BoxGeometry(w * 1.03, 0.07, d * 1.03), MAT.metalDark, m4([0, h + 0.035, 0]));
-        var ribs = 6;
-        for (var rb = 0; rb < ribs; rb++) {
-          var ox = (rb / (ribs - 1) - 0.5) * w * 0.86;
-          [1, -1].forEach(function (sz) {
-            put(new THREE.BoxGeometry(0.05, h * 0.8, 0.04), MAT.metalDark,
-              m4([ox, h * 0.5, sz * (d / 2 + 0.02)]));
-          });
-        }
-        [-1, 1].forEach(function (sx) {
-          [-1, 1].forEach(function (sz) {
-            put(new THREE.BoxGeometry(0.16, 0.16, 0.16), MAT.metalDark,
-              m4([sx * (w / 2 - 0.08), h - 0.08, sz * (d / 2 - 0.08)]));
-          });
-        });
-        put(new THREE.BoxGeometry(0.04, h * 0.72, 0.04), MAT.metalDark, m4([w / 2 + 0.01, h * 0.46, 0]));
-        put(new THREE.CylinderGeometry(0.035, 0.035, h * 0.6, 6), MAT.metal, m4([w / 2, h * 0.46, 0.18]));
-      });
-
       /* 两只卧式储罐 */
       [-1, 1].forEach(function (sd) {
         var tx = sd * 7.2, tz = -6.2;
@@ -5360,35 +5315,141 @@
         turrets.push(tur);
       }
 
+      /* ===== 腹部：中央龙骨 + 肋骨 + 两条管线槽（不再是一块平板） ===== */
+      b.add(new THREE.BoxGeometry(L * 0.88, 1.1, 2.2), MAT.hullGrey, m4([-L * 0.02, -Hh * 0.74, 0]));
+      b.add(new THREE.BoxGeometry(L * 0.92, 0.5, 4.6), MAT.hullDark, m4([-L * 0.02, -Hh * 0.90, 0]));
+      for (var rb = 0; rb < 16; rb++) {
+        var rbx = -L * 0.44 + rb * (L * 0.057);
+        [-1, 1].forEach(function (sd) {
+          b.add(new THREE.BoxGeometry(1.0, 1.5, 0.55), MAT.hullGrey,
+            m4([rbx, -Hh * 0.62, sd * SW * 0.16]));
+          /* 管线槽 */
+          b.add(new THREE.BoxGeometry(1.6, 0.28, 0.28), MAT.hullDark,
+            m4([rbx, -Hh * 0.55, sd * SW * 0.27]));
+        });
+      }
+
+      /* ===== 舰艏：脊线 + 分层装甲（参考图左圈的尖艏） ===== */
+      /* 背脊板：从舯部一路收到舰艏 */
+      var spinePts = [
+        [-L * 0.10, SW * 0.11], [L * 0.10, SW * 0.10], [L * 0.26, SW * 0.075], [L * 0.40, SW * 0.03]
+      ];
+      for (var sp2 = 0; sp2 < spinePts.length - 1; sp2++) {
+        var a0 = spinePts[sp2], a1 = spinePts[sp2 + 1];
+        var segLen = a1[0] - a0[0];
+        var segW = (a0[1] + a1[1]) / 2;
+        b.add(new THREE.BoxGeometry(segLen, 0.9, segW * 2), MAT.hullWhite,
+          m4([(a0[0] + a1[0]) / 2, Hh * 0.30 + 0.5, 0]));
+      }
+      /* 艏部中脊鳍 */
+      b.add(new THREE.BoxGeometry(L * 0.30, 1.5, 0.5), MAT.hullGrey,
+        m4([L * 0.26, Hh * 0.30 + 1.2, 0], [0, 0, -0.02]));
+      /* 分层装甲片（艏部三段，逐段收窄） */
+      [[L * 0.20, SW * 0.34], [L * 0.30, SW * 0.26], [L * 0.38, SW * 0.16]].forEach(function (ap, ai) {
+        [-1, 1].forEach(function (sd) {
+          b.add(new THREE.BoxGeometry(L * 0.075, 0.55, ap[1] * 0.5), MAT.hullWhite,
+            m4([ap[0], -Hh * 0.18 + ai * 0.35, sd * ap[1] * 0.42], [0, 0, sd * 0.10]));
+        });
+      });
+
+      /* ===== 舷侧机库块（参考图左下的凸出体） ===== */
+      for (var sb = 0; sb < 2; sb++) {
+        var sbx = -L * 0.20 + sb * L * 0.16;
+        [-1, 1].forEach(function (sd) {
+          b.add(new THREE.BoxGeometry(L * 0.115, 3.0, 3.4), MAT.hullWhite,
+            m4([sbx, -0.7, sd * (SW * 0.46 + 1.6)]));
+          /* 开口：深色内凹 + 橙色上框 */
+          b.add(new THREE.BoxGeometry(L * 0.085, 1.9, 0.35),
+            new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.9 }),
+            m4([sbx, -1.0, sd * (SW * 0.46 + 3.15)]));
+          b.add(new THREE.BoxGeometry(L * 0.10, 0.32, 0.42), MAT.accentRed,
+            m4([sbx, 0.6, sd * (SW * 0.46 + 3.15)]));
+          /* 块体顶部设备 */
+          b.add(new THREE.BoxGeometry(L * 0.05, 0.7, 1.2), MAT.hullGrey,
+            m4([sbx - L * 0.02, 0.9, sd * (SW * 0.46 + 1.6)]));
+        });
+      }
+
+      /* ===== 尾部上层建筑群（参考图右圈：堆叠模块 + 侧撑 + 天线） ===== */
+      /* ===== 尾部：高耸阶梯塔楼 + 横向翼板 + 桅杆群（对照参考图末段） ===== */
+      var RX = -L * 0.32;
+      var baseY = Hh * 0.30;
+
+      /* 塔楼四层：逐层收进，总高约 11 m */
+      var tiers = [
+        [L * 0.215, 2.6, SW * 0.50, 1.3],
+        [L * 0.165, 2.8, SW * 0.38, 4.0],
+        [L * 0.115, 2.4, SW * 0.27, 6.6],
+        [L * 0.070, 1.9, SW * 0.18, 8.9]
+      ];
+      tiers.forEach(function (tf, ti) {
+        b.add(new THREE.BoxGeometry(tf[0], tf[1], tf[2]), ti % 2 ? MAT.hullGrey : MAT.hullWhite,
+          m4([RX, baseY + tf[3] + tf[1] / 2, 0]));
+        /* 每层腰线 + 窗带 */
+        b.add(new THREE.BoxGeometry(tf[0] * 1.02, 0.16, tf[2] * 1.02), MAT.hullDark,
+          m4([RX, baseY + tf[3] + tf[1], 0]));
+        b.add(new THREE.BoxGeometry(tf[0] * 0.96, tf[1] * 0.34, tf[2] + 0.12), MAT.glass,
+          m4([RX - tf[0] * 0.02, baseY + tf[3] + tf[1] * 0.62, 0]));
+        /* 侧向小设备（错落，避免重复感） */
+        [-1, 1].forEach(function (sd) {
+          b.add(new THREE.BoxGeometry(tf[0] * 0.30, 0.55, 0.9), MAT.hullGrey,
+            m4([RX - tf[0] * 0.12, baseY + tf[3] + tf[1] * 0.30, sd * (tf[2] / 2 + 0.5)]));
+        });
+        /* 前向斜撑板（从塔身往下斜到甲板，参考图里明显） */
+        if (ti < 3) {
+          [-1, 1].forEach(function (sd) {
+            b.add(new THREE.BoxGeometry(tf[0] * 0.55, 0.35, 0.9), MAT.hullWhite,
+              m4([RX + tf[0] * 0.42, baseY + tf[3] + tf[1] * 0.35, sd * tf[2] * 0.30], [0, 0, -0.55]));
+          });
+        }
+      });
+
+      /* 横向翼板：从第二层向两侧伸出，端部带立鳍（参考图最上方的横向片） */
+      var wingY = baseY + 4.0 + 2.8 * 0.62;
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(L * 0.135, 0.4, SW * 0.52), MAT.hullWhite,
+          m4([RX - L * 0.01, wingY, sd * (SW * 0.30)], [0, 0, sd * 0.07]));
+        /* 翼下加强肋 */
+        for (var wr = 0; wr < 4; wr++) {
+          b.add(new THREE.BoxGeometry(0.5, 0.7, SW * 0.10), MAT.hullDark,
+            m4([RX - L * 0.05 + wr * L * 0.03, wingY - 0.5, sd * (SW * 0.36)]));
+        }
+        /* 翼端立鳍 */
+        b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
+          m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.54)], [0, 0, sd * 0.18]));
+        b.add(new THREE.BoxGeometry(L * 0.045, 1.0, 0.38), MAT.accentRed,
+          m4([RX - L * 0.03, wingY + 2.3, sd * (SW * 0.55)], [0, 0, sd * 0.18]));
+      });
+
+      /* 桅杆群：三根不同高度，中间最高，顶部带横杆阵列 */
+      var masts = [[-L * 0.02, 12.5, 0], [-L * 0.075, 9.8, SW * 0.13], [-L * 0.075, 9.8, -SW * 0.13]];
+      masts.forEach(function (mz, mi) {
+        b.add(new THREE.CylinderGeometry(0.16, 0.28, mz[1], 8), MAT.hullDark,
+          m4([RX + mz[0], baseY + 9.6 + mz[1] / 2, mz[2]]));
+        b.add(new THREE.BoxGeometry(mi === 0 ? 6.0 : 3.4, 0.28, 0.8), MAT.hullGrey,
+          m4([RX + mz[0], baseY + 9.6 + mz[1], mz[2]]));
+        b.add(new THREE.SphereGeometry(0.35, 8, 6), MAT.growLight,
+          m4([RX + mz[0], baseY + 9.6 + mz[1] + 0.5, mz[2]]));
+      });
+
+      /* 尾部发动机舱：宽体块 + 六孔端板 */
+      b.add(new THREE.BoxGeometry(L * 0.075, 3.4, SW * 0.86), MAT.hullGrey,
+        m4([-L * 0.475, -1.1, 0]));
+      b.add(new THREE.BoxGeometry(L * 0.02, 3.0, SW * 0.80), MAT.hullDark,
+        m4([-L * 0.515, -1.1, 0]));
+
+      /* 尾部外伸悬臂（左右各一，参考图末端的横向突出） */
+      [-1, 1].forEach(function (sd) {
+        b.add(new THREE.BoxGeometry(L * 0.115, 1.3, 3.2), MAT.hullWhite,
+          m4([-L * 0.40, 0.4, sd * (SW * 0.50 + 1.4)], [0, 0, 0]));
+        b.add(new THREE.BoxGeometry(L * 0.09, 0.5, 1.4), MAT.hullDark,
+          m4([-L * 0.40, -0.4, sd * (SW * 0.50 + 2.4)]));
+        /* 悬臂端灯 */
+        b.add(new THREE.BoxGeometry(0.5, 0.24, 0.5), MAT.growLight,
+          m4([-L * 0.45, 0.9, sd * (SW * 0.50 + 2.6)]));
+      });
+
       group.add(b.mesh('skybase-hull'));
-
-      /* ===== 尾部推进火焰 ===== */
-      var jets = [];
-      pods.forEach(function (pd) {
-        var jetMat = new THREE.MeshBasicMaterial({
-          color: 0x8fd0ff, transparent: true, opacity: 0,
-          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
-        });
-        var jet = new THREE.Mesh(new THREE.ConeGeometry(1.9, 14, 14, 1, true), jetMat);
-        jet.position.set(pd[0] - 1.0, -1.0, pd[1]);
-        jet.rotation.z = Math.PI / 2;
-        group.add(jet);
-        jets.push(jet);
-      });
-
-      /* ===== 喷口辉光 ===== */
-      var nozzleGlow = new THREE.Group();
-      pods.forEach(function (pd) {
-        var gm = new THREE.MeshBasicMaterial({
-          color: 0x9fd8ff, transparent: true, opacity: 0.5,
-          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
-        });
-        var disc = new THREE.Mesh(new THREE.CircleGeometry(1.35, 16), gm);
-        disc.position.set(pd[0] + 0.55, -1.0, pd[1]);
-        disc.rotation.y = -Math.PI / 2;
-        nozzleGlow.add(disc);
-      });
-      group.add(nozzleGlow);
 
       /* ===== 底部：收放式连接电梯（不是管道） ===== */
       /* 井道口：舰腹一个方形舱口 + 四角导轨 + 绞盘 */
@@ -5441,33 +5502,10 @@
         beacons.push(bs);
       });
 
-      /* 侧向货舱门 + 吊臂（保留） */
-      var bay = new THREE.Group();
-      bay.position.set(-L * 0.20, -1.2, SW * 0.47);
-      var door = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.2, 0.4), MAT.hullGrey);
-      bay.add(door);
-      group.add(bay);
-
-      var crane = new THREE.Group();
-      crane.position.set(-L * 0.20, -1.2, SW * 0.50);
-      var craneArm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 10), MAT.hullGrey);
-      craneArm.position.set(0, 0, 5.0);
-      crane.add(craneArm);
-      var craneCable = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 6), MAT.hullDark);
-      craneCable.position.set(0, -0.5, 9.0);
-      crane.add(craneCable);
-      var craneBox = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.0, 2.8), MAT.accentRed);
-      craneBox.position.set(0, -2.2, 9.0);
-      crane.add(craneBox);
-      crane.visible = false;
-      group.add(crane);
-
       group.position.set(0, 115, 0);
       W.layers.skyBase = {
-        group: group, jets: jets, turrets: turrets, beacons: beacons,
-        nozzleGlow: nozzleGlow,
-        elevator: { car: car, rails: rails, house: [EHX, EHY, EHZ] },
-        bayDoor: door, crane: crane, craneCable: craneCable, craneBox: craneBox,
+        group: group, turrets: turrets, beacons: beacons,
+        elevator: { car: car, rails: null, house: [EHX, EHY, EHZ] },
         len: L, wid: SW, hgt: Hh, legs: []
       };
       return group;
@@ -5910,17 +5948,13 @@
     W.root.add(buildCargo());
     W.root.add(buildMonitor());
     W.root.add(buildPath());
-    W.root.add(buildDetails());
     W.root.add(buildLivery());
-    W.root.add(buildGroundKit());
     W.root.add(buildGateDetails());
-    W.root.add(buildFloodlights());
 
     W.root.add(buildSkyBase());
     W.root.add(buildShield());
     W.root.add(buildBerth());
     W.root.add(buildSiteLayout());
-    W.root.add(buildAccessTower());
 
     /* 火星车行驶路径：绕基地一圈并停靠各站点 */
     var roverCurve = new THREE.CatmullRomCurve3([
@@ -6004,7 +6038,10 @@
         else alt = 115;
 
         var rocketY = (W.layers.ship && W.layers.ship.group) ? W.layers.ship.group.position.y : 0;
-        var incoming = rocketY > 4;
+        /* 只有火箭进入母舰正上方空域才让路（着陆场在母舰投影之外，不必一直升空） */
+        var rp = (W.layers.ship && W.layers.ship.group) ? W.layers.ship.group.position : { x: 0, z: 0 };
+        var horiz = Math.sqrt(rp.x * rp.x + rp.z * rp.z);
+        var incoming = rocketY > 4 && horiz < 46;
         if (incoming) {
           var floorAlt = rocketY + 80;
           sky.alt = sky.alt === undefined ? floorAlt : Math.max(sky.alt, floorAlt);
@@ -6016,10 +6053,6 @@
         sky.group.position.y = sky.alt + bob;
 
         var thrust = ((st2 > 44 && st2 < 72) || (st2 > 98 && st2 < 128)) ? 0.6 : 0.08;
-        sky.jets.forEach(function (j, ji) {
-          j.material.opacity = thrust * (0.7 + Math.sin(time * 22 + ji) * 0.3);
-          j.scale.y = 0.5 + thrust * 1.1;
-        });
 
         /* ---- visible elevator car: lower / dwell / raise ---- */
         var dockedHere = sky.alt <= 92;
@@ -6043,23 +6076,7 @@
           el.car.position.set(el.house[0], targetY, el.house[2]);
           el.car.visible = dockedHere;
 
-          var railLen = Math.max(1.0, Math.abs(topY - targetY) + carH);
-          el.rails.visible = dockedHere;
-          el.rails.children.forEach(function (rl) {
-            rl.scale.y = railLen;
-            rl.position.y = el.house[1] - railLen / 2;
-          });
-        }
-
-        /* cargo door + crane only while docked */
-        if (sky.crane) {
-          var tOpen = dockedHere ? Math.min(1, (sky.sHold = (sky.sHold || 0) + dt) / 3) : 0;
-          if (!dockedHere) sky.sHold = 0;
-          sky.crane.visible = tOpen > 0.05;
-          sky.crane.rotation.y = tOpen * 1.15;
-          sky.craneBox.position.y = -2.2 - tOpen * 4.0;
-          sky.craneCable.scale.y = 1 + tOpen * 3.2;
-          sky.craneCable.position.y = -0.5 - tOpen * 1.9;
+          /* 只保留轿厢，不画导轨 */
         }
 
         (sky.turrets || []).forEach(function (tur, ti) {
