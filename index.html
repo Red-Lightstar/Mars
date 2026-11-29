@@ -3486,23 +3486,25 @@
         m4([IX - L * 0.02, Hh * 0.30 + 7.6 + yy2, IZ], [Math.PI / 2, 0, 0]));
     });
 
-    /* 4) 雷达碟 ×2（尾楼两侧，斜向上） */
+    /* 4) 雷达碟 ×2：底座坐在塔顶平面上（塔顶 = baseY + 10.8，宽 ±SW*0.09） */
+    var TOWER_TOP = baseY + 10.8;
     [-1, 1].forEach(function (sd) {
-      var dx2 = RX - L * 0.02, dz2 = sd * SW * 0.24;
-      sciFiLayer.add(new THREE.CylinderGeometry(0.95, 1.15, 0.42, 12), MAT.hullGrey,
-        m4([dx2, Hh * 0.30 + 7.9, dz2]));
-      sciFiLayer.add(new THREE.CylinderGeometry(0.45, 0.62, 1.3, 10), MAT.hullGrey,
-        m4([dx2, Hh * 0.30 + 8.75, dz2]));
-      sciFiLayer.add(new THREE.CylinderGeometry(0.16, 0.24, 3.4, 8), MAT.hullGrey,
-        m4([dx2, Hh * 0.30 + 9.0, dz2]));
-      /* 碟面：直接坐在立柱顶端的万向节上 */
-      var stemTop = Hh * 0.30 + 9.0 + 1.7;
-      sciFiLayer.add(new THREE.SphereGeometry(0.42, 8, 6), MAT.hullDark,
+      var dx2 = RX - L * 0.015, dz2 = sd * (SW * 0.062);
+      /* 三级底座 */
+      sciFiLayer.add(new THREE.CylinderGeometry(0.92, 1.10, 0.40, 14), MAT.hullGrey,
+        m4([dx2, TOWER_TOP + 0.20, dz2]));
+      sciFiLayer.add(new THREE.CylinderGeometry(0.46, 0.60, 1.15, 12), MAT.hullGrey,
+        m4([dx2, TOWER_TOP + 0.98, dz2]));
+      sciFiLayer.add(new THREE.CylinderGeometry(0.18, 0.26, 2.10, 10), MAT.hullGrey,
+        m4([dx2, TOWER_TOP + 2.60, dz2]));
+      /* 万向节 + 碟面 + 信标（碟直接坐在节上） */
+      var stemTop = TOWER_TOP + 3.65;
+      sciFiLayer.add(new THREE.SphereGeometry(0.40, 10, 8), MAT.hullDark,
         m4([dx2, stemTop, dz2]));
-      sciFiLayer.add(new THREE.SphereGeometry(2.2, 18, 10, 0, TAU, 0, Math.PI / 2.8), MAT.hullWhite,
-        m4([dx2, stemTop + 0.15, dz2], [Math.PI * 0.22, 0, sd * 0.25]));
-      sciFiLayer.add(new THREE.SphereGeometry(0.24, 8, 6), glowWhite,
-        m4([dx2, stemTop + 1.35, dz2]));
+      sciFiLayer.add(new THREE.SphereGeometry(2.05, 18, 10, 0, TAU, 0, Math.PI / 2.7), MAT.hullWhite,
+        m4([dx2, stemTop + 0.18, dz2], [Math.PI * 0.20, 0, sd * 0.22]));
+      sciFiLayer.add(new THREE.SphereGeometry(0.22, 8, 6), glowWhite,
+        m4([dx2, stemTop + 1.30, dz2]));
     });
 
     /* 5) 护盾发射器：沿舰体分布 10 处小节点（发光 + 环座） */
@@ -3707,6 +3709,41 @@
       hatchDoors.push({ g: dg, sd: sd });
     });
 
+
+    /* ---- 舰腹对接舱位：框梁 / 泛光灯 / 绞盘 / 警示条 ---- */
+    var dockBay = new Batch();
+    var BY2 = -(Hh * 0.72) - 0.30;
+    /* 舱口四边框梁 */
+    [[0, 4.6, 12.6, 1.1], [0, -4.6, 12.6, 1.1]].forEach(function (fr) {
+      dockBay.add(new THREE.BoxGeometry(fr[2], 0.7, fr[3]), MAT.hullGrey,
+        m4([fr[0], BY2 + 0.55, fr[1]]));
+    });
+    [-6.3, 6.3].forEach(function (fx) {
+      dockBay.add(new THREE.BoxGeometry(0.9, 0.7, 9.2), MAT.hullGrey,
+        m4([fx, BY2 + 0.55, 0]));
+    });
+    /* 四角泛光灯（朝下） */
+    [[-5.2, -3.6], [-5.2, 3.6], [5.2, -3.6], [5.2, 3.6]].forEach(function (lp) {
+      dockBay.add(new THREE.CylinderGeometry(0.42, 0.52, 0.36, 12), MAT.hullDark,
+        m4([lp[0], BY2 - 0.20, lp[1]]));
+      dockBay.add(new THREE.CylinderGeometry(0.34, 0.34, 0.10, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc070, emissiveIntensity: 2.4, roughness: 0.4 }),
+        m4([lp[0], BY2 - 0.40, lp[1]]));
+    });
+    /* 两侧绞盘（放导引索） */
+    [-1, 1].forEach(function (sd) {
+      dockBay.add(new THREE.CylinderGeometry(0.85, 0.85, 2.4, 14), MAT.hullDark,
+        m4([0, BY2 - 0.1, sd * 4.1], [0, 0, Math.PI / 2]));
+      dockBay.add(new THREE.BoxGeometry(3.2, 0.5, 1.3), MAT.hullGrey,
+        m4([0, BY2 + 0.35, sd * 4.1]));
+    });
+    /* 警示条（黄黑） */
+    for (var wb = 0; wb < 10; wb++) {
+      dockBay.add(new THREE.BoxGeometry(1.15, 0.08, 0.5),
+        (wb % 2 ? MAT.hullDark : MAT.accentRed),
+        m4([-5.2 + wb * 1.15, BY2 + 0.16, 5.0]));
+    }
+
     /* 对接通道：从井道口向下伸缩的褶皱管，与电梯轿厢对接 */
     var dockTunnel = new THREE.Group();
     var tBody = new THREE.Mesh(
@@ -3740,6 +3777,48 @@
     dockTunnel.visible = false;
     group.add(dockTunnel);
 
+
+    /* 管道伸缩节：两级套筒（外粗内细，伸出时像望远镜） */
+    var sleeves = [];
+    [[3.60, 6.0, 0], [3.28, 7.5, 1], [2.98, 9.0, 2]].forEach(function (sv) {
+      var grp = new THREE.Group();
+      var sm = new THREE.Mesh(
+        new THREE.CylinderGeometry(sv[0], sv[0], sv[1], 20, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xc6ced6, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide })
+      );
+      sm.position.y = -sv[1] / 2;
+      grp.add(sm);
+      var rg = new THREE.Mesh(new THREE.TorusGeometry(sv[0], 0.13, 5, 20),
+        new THREE.MeshStandardMaterial({ color: 0x8a939e, roughness: 0.5, metalness: 0.5 }));
+      rg.rotation.x = Math.PI / 2;
+      grp.add(rg);
+      grp.position.set(0, -(Hh * 0.72) - 0.45, 0);
+      grp.visible = false;
+      group.add(grp);
+      sleeves.push({ grp: grp, len: sv[1], idx: sv[2] });
+    });
+
+
+    /* 管底对接头：环座 + 4 个抓爪（到位后闭锁） */
+    var latchRig = new THREE.Group();
+    latchRig.position.set(0, -(Hh * 0.72) - 0.3, 0);
+    var latchBase = new THREE.Mesh(new THREE.CylinderGeometry(3.05, 3.05, 0.5, 20), MAT.hullGrey);
+    latchRig.add(latchBase);
+    var latches = [];
+    for (var lj = 0; lj < 4; lj++) {
+      var pa = (lj / 4) * TAU;
+      var lg = new THREE.Group();
+      lg.position.set(Math.cos(pa) * 2.9, -0.28, Math.sin(pa) * 2.9);
+      lg.rotation.y = -pa;
+      var lm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.10, 0.34), MAT.accentRed);
+      lm.position.set(0, -0.55, 0);
+      lg.add(lm);
+      latchRig.add(lg);
+      latches.push(lg);
+    }
+    latchRig.visible = false;
+    group.add(latchRig);
+
     /* 井道口警示灯 */
     var beacons = [];
     [[-1, -1], [-1, 1], [1, 1], [1, -1]].forEach(function (c) {
@@ -3754,7 +3833,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, sleeves: sleeves, latchRig: latchRig, latches: latches, tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
@@ -6901,10 +6980,40 @@
                 hd.g.rotation.z = -hd.sd * ext * 1.15;
               });
             }
+            var zoneVis = function (i, x) { return x > 0.02 + i * 0.24; };
+            /* 三级套筒：沿"舰腹→井口"的间隙依次滑出（缓动） */
+            var ease = function (x) { return x * x * (3 - 2 * x); };
+            /* 世界坐标下的间隙：舰腹底面 → 井口顶面 */
+            var bellyWorld2 = sky.alt + bellyLocal;
+            var gap = Math.max(2.0, bellyWorld2 - (shaftTop + 0.2));
+            if (el.sleeves) {
+              var fracs = [0.16, 0.45, 0.74];
+              el.sleeves.forEach(function (sv, si) {
+                var t0 = si * 0.26;
+                var stage = ease(Math.min(1, Math.max(0, (ext - t0) / 0.5)));
+                sv.grp.visible = zoneVis(si, ext);
+                /* 长度：约间隙的 42%，位置按比例下滑 */
+                sv.grp.scale.y = Math.max(0.25, (gap * 0.42) / sv.len);
+                sv.grp.position.y = bellyLocal - gap * fracs[si] * stage;
+              });
+            }
+            /* 对接头：跟随最后一级到底 */
+            if (el.latchRig) {
+              var latchStage = ease(Math.min(1, Math.max(0, (ext - 0.72) / 0.28)));
+              el.latchRig.visible = ext > 0.55;
+              el.latchRig.position.y = bellyLocal - gap * 0.74 - gap * 0.26 * latchStage;
+              var close = Math.min(1, Math.max(0, (ext - 0.92) / 0.08));
+              (el.latches || []).forEach(function (lg, li2) {
+                lg.rotation.z = -close * 0.55;
+                lg.rotation.x = close * 0.18 * (li2 % 2 ? 1 : -1);
+              });
+            }
+
             /* 筒体：按长度缩放（网格高 1，顶端在 0） */
             if (el.tube) {
-              el.tube.scale.y = tl;
-              el.tube.position.y = -tl / 2;
+              el.tube.visible = ext > 0.9;
+              el.tube.scale.y = Math.max(0.1, gap * 0.55);
+              el.tube.position.y = -(gap * 0.28) - (gap * 0.27) * Math.min(1, Math.max(0, (ext - 0.9) / 0.1));
             }
             /* 环箍：沿长度均布 */
             if (el.tunnelRings) {
@@ -7591,14 +7700,10 @@ return W;
       return new THREE.Vector3(g.position.x, g.position.y + 4.2, g.position.z);
     }
     if (kind === 'lift') {
-      /* 井口平台标高；有轿厢时跟随轿厢 */
+      /* 固定在井筒中部，不跟随轿厢 */
       var top = (W.layers.liftShaft && W.layers.liftShaft.top) || 46;
-      var el = W.layers.skyBase && W.layers.skyBase.elevator;
-      if (el && el.car && el.car.visible && W.layers.skyBase.group) {
-        var wy = W.layers.skyBase.group.position.y + el.car.position.y;
-        if (wy < top) return new THREE.Vector3(0, wy + 2, 0);
-      }
-      return new THREE.Vector3(0, top - 4, 0);
+      var bot = (W.layers.liftShaft && W.layers.liftShaft.bottom) || 18;
+      return new THREE.Vector3(0, (top + bot) / 2, 0);
     }
     if (kind === 'carrier' && W.layers.skyBase) {
       var s = W.layers.skyBase.group;
