@@ -2939,7 +2939,7 @@
     var pods = [];
     var NACELLE_N = 5;
     for (var e2 = 0; e2 < NACELLE_N; e2++) {
-      var ez = (e2 - (NACELLE_N - 1) / 2) * (SW * 0.178);
+      var ez = (e2 - (NACELLE_N - 1) / 2) * (SW * 0.128);
       var nx = -L / 2 - 4.2;
       /* 卧式外筒 */
       b.add(new THREE.CylinderGeometry(2.35, 2.35, 10.5, 22), MAT.engineMetal,
@@ -3094,11 +3094,25 @@
     /* 横向翼板：从第二层向两侧伸出，端部带立鳍（参考图最上方的横向片） */
     var wingY = baseY + 4.0 + 2.8 * 0.62;
     [-1, 1].forEach(function (sd) {
-      b.add(new THREE.BoxGeometry(L * 0.135, 0.85, SW * 0.52), MAT.hullWhite,
-        m4([RX - L * 0.01, wingY, sd * (SW * 0.30)], [0, 0, sd * 0.07]));
-      /* 翼根连接塔：从翼面下沿落到舰体侧面 */
+      b.add(new THREE.BoxGeometry(L * 0.135, 0.85, SW * 0.42), MAT.hullWhite,
+        m4([RX - L * 0.01, wingY, sd * (SW * 0.25)], [0, 0, sd * 0.07]));
+      /* 翼根连接塔 */
       b.add(new THREE.BoxGeometry(L * 0.10, wingY - (Hh * 0.30 + 0.2), 0.55), MAT.hullGrey,
-        m4([RX - L * 0.01, (wingY + Hh * 0.30 + 0.2) / 2, sd * (SW * 0.245)]));
+        m4([RX - L * 0.01, (wingY + Hh * 0.30 + 0.2) / 2, sd * (SW * 0.205)]));
+      /* 三根吊挂支柱：翼下 → 舰体甲板，消除整片悬空 */
+      for (var st3 = 0; st3 < 3; st3++) {
+        var px3 = RX - L * 0.055 + st3 * L * 0.045;
+        var top3 = V(px3, wingY - 0.45, sd * (SW * 0.42));
+        var bot3 = V(px3, Hh * 0.30 + 0.3, sd * (SW * 0.30));
+        var dx3 = top3.x - bot3.x, dy3 = top3.y - bot3.y, dz3 = top3.z - bot3.z;
+        var len3 = Math.sqrt(dx3 * dx3 + dy3 * dy3 + dz3 * dz3);
+        var rod3 = new THREE.CylinderGeometry(0.16, 0.16, len3, 6);
+        var mm3 = new THREE.Matrix4();
+        var q3 = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx3, dy3, dz3).normalize());
+        mm3.compose(new THREE.Vector3((top3.x + bot3.x) / 2, (top3.y + bot3.y) / 2, (top3.z + bot3.z) / 2), q3, new THREE.Vector3(1, 1, 1));
+        b.add(rod3, MAT.engineMetal, mm3);
+      }
       /* 翼下加强肋 */
       for (var wr = 0; wr < 4; wr++) {
         b.add(new THREE.BoxGeometry(0.5, 0.7, SW * 0.10), MAT.hullDark,
@@ -3107,7 +3121,7 @@
       /* 斜拉支撑：翼端 → 塔身底座 */
       for (var st2 = 0; st2 < 2; st2++) {
         var sx2 = RX - L * 0.05 + st2 * L * 0.06;
-        var ty2 = wingY - 0.24, tz2 = sd * (SW * 0.46);  /* 塔侧，保留 */
+        var ty2 = wingY - 0.24, tz2 = sd * (SW * 0.38);
         var by2 = baseY + 1.1, bz2 = sd * (SW * 0.24);
         var ddy = ty2 - by2, ddz = tz2 - bz2;
         var llen = Math.sqrt(ddy * ddy + ddz * ddz);
@@ -3120,7 +3134,7 @@
       }
       /* 翼端立鳍 */
       b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
-        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.54)], [0, 0, sd * 0.18]));
+        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.44)], [0, 0, sd * 0.18]));
       b.add(new THREE.BoxGeometry(L * 0.045, 1.0, 0.38), MAT.accentRed,
         m4([RX - L * 0.03, wingY + 2.3, sd * (SW * 0.55)], [0, 0, sd * 0.18]));
     });
@@ -3150,12 +3164,12 @@
     /* 尾部外伸悬臂（左右各一，参考图末端的横向突出） */
     [-1, 1].forEach(function (sd) {
       b.add(new THREE.BoxGeometry(L * 0.115, 1.3, 3.2), MAT.hullWhite,
-        m4([-L * 0.40, 0.4, sd * (SW * 0.50 + 1.4)], [0, 0, 0]));
+        m4([-L * 0.40, 0.4, sd * (hullHalfW(-L * 0.40) + 1.2)], [0, 0, 0]));
       b.add(new THREE.BoxGeometry(L * 0.09, 0.5, 1.4), MAT.hullDark,
-        m4([-L * 0.40, -0.4, sd * (SW * 0.50 + 2.4)]));
+        m4([-L * 0.40, -0.4, sd * (hullHalfW(-L * 0.40) + 2.2)]));
       /* 悬臂端灯 */
       b.add(new THREE.BoxGeometry(0.5, 0.24, 0.5), MAT.growLight,
-        m4([-L * 0.45, 0.9, sd * (SW * 0.50 + 2.6)]));
+        m4([-L * 0.45, 0.9, sd * (hullHalfW(-L * 0.45) + 2.4)]));
     });
 
 

@@ -3047,7 +3047,7 @@
     var pods = [];
     var NACELLE_N = 5;
     for (var e2 = 0; e2 < NACELLE_N; e2++) {
-      var ez = (e2 - (NACELLE_N - 1) / 2) * (SW * 0.178);
+      var ez = (e2 - (NACELLE_N - 1) / 2) * (SW * 0.128);
       var nx = -L / 2 - 4.2;
       /* 卧式外筒 */
       b.add(new THREE.CylinderGeometry(2.35, 2.35, 10.5, 22), MAT.engineMetal,
@@ -3202,11 +3202,25 @@
     /* 横向翼板：从第二层向两侧伸出，端部带立鳍（参考图最上方的横向片） */
     var wingY = baseY + 4.0 + 2.8 * 0.62;
     [-1, 1].forEach(function (sd) {
-      b.add(new THREE.BoxGeometry(L * 0.135, 0.85, SW * 0.52), MAT.hullWhite,
-        m4([RX - L * 0.01, wingY, sd * (SW * 0.30)], [0, 0, sd * 0.07]));
-      /* 翼根连接塔：从翼面下沿落到舰体侧面 */
+      b.add(new THREE.BoxGeometry(L * 0.135, 0.85, SW * 0.42), MAT.hullWhite,
+        m4([RX - L * 0.01, wingY, sd * (SW * 0.25)], [0, 0, sd * 0.07]));
+      /* 翼根连接塔 */
       b.add(new THREE.BoxGeometry(L * 0.10, wingY - (Hh * 0.30 + 0.2), 0.55), MAT.hullGrey,
-        m4([RX - L * 0.01, (wingY + Hh * 0.30 + 0.2) / 2, sd * (SW * 0.245)]));
+        m4([RX - L * 0.01, (wingY + Hh * 0.30 + 0.2) / 2, sd * (SW * 0.205)]));
+      /* 三根吊挂支柱：翼下 → 舰体甲板，消除整片悬空 */
+      for (var st3 = 0; st3 < 3; st3++) {
+        var px3 = RX - L * 0.055 + st3 * L * 0.045;
+        var top3 = V(px3, wingY - 0.45, sd * (SW * 0.42));
+        var bot3 = V(px3, Hh * 0.30 + 0.3, sd * (SW * 0.30));
+        var dx3 = top3.x - bot3.x, dy3 = top3.y - bot3.y, dz3 = top3.z - bot3.z;
+        var len3 = Math.sqrt(dx3 * dx3 + dy3 * dy3 + dz3 * dz3);
+        var rod3 = new THREE.CylinderGeometry(0.16, 0.16, len3, 6);
+        var mm3 = new THREE.Matrix4();
+        var q3 = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx3, dy3, dz3).normalize());
+        mm3.compose(new THREE.Vector3((top3.x + bot3.x) / 2, (top3.y + bot3.y) / 2, (top3.z + bot3.z) / 2), q3, new THREE.Vector3(1, 1, 1));
+        b.add(rod3, MAT.engineMetal, mm3);
+      }
       /* 翼下加强肋 */
       for (var wr = 0; wr < 4; wr++) {
         b.add(new THREE.BoxGeometry(0.5, 0.7, SW * 0.10), MAT.hullDark,
@@ -3215,7 +3229,7 @@
       /* 斜拉支撑：翼端 → 塔身底座 */
       for (var st2 = 0; st2 < 2; st2++) {
         var sx2 = RX - L * 0.05 + st2 * L * 0.06;
-        var ty2 = wingY - 0.24, tz2 = sd * (SW * 0.46);  /* 塔侧，保留 */
+        var ty2 = wingY - 0.24, tz2 = sd * (SW * 0.38);
         var by2 = baseY + 1.1, bz2 = sd * (SW * 0.24);
         var ddy = ty2 - by2, ddz = tz2 - bz2;
         var llen = Math.sqrt(ddy * ddy + ddz * ddz);
@@ -3228,7 +3242,7 @@
       }
       /* 翼端立鳍 */
       b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
-        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.54)], [0, 0, sd * 0.18]));
+        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.44)], [0, 0, sd * 0.18]));
       b.add(new THREE.BoxGeometry(L * 0.045, 1.0, 0.38), MAT.accentRed,
         m4([RX - L * 0.03, wingY + 2.3, sd * (SW * 0.55)], [0, 0, sd * 0.18]));
     });
@@ -3258,12 +3272,12 @@
     /* 尾部外伸悬臂（左右各一，参考图末端的横向突出） */
     [-1, 1].forEach(function (sd) {
       b.add(new THREE.BoxGeometry(L * 0.115, 1.3, 3.2), MAT.hullWhite,
-        m4([-L * 0.40, 0.4, sd * (SW * 0.50 + 1.4)], [0, 0, 0]));
+        m4([-L * 0.40, 0.4, sd * (hullHalfW(-L * 0.40) + 1.2)], [0, 0, 0]));
       b.add(new THREE.BoxGeometry(L * 0.09, 0.5, 1.4), MAT.hullDark,
-        m4([-L * 0.40, -0.4, sd * (SW * 0.50 + 2.4)]));
+        m4([-L * 0.40, -0.4, sd * (hullHalfW(-L * 0.40) + 2.2)]));
       /* 悬臂端灯 */
       b.add(new THREE.BoxGeometry(0.5, 0.24, 0.5), MAT.growLight,
-        m4([-L * 0.45, 0.9, sd * (SW * 0.50 + 2.6)]));
+        m4([-L * 0.45, 0.9, sd * (hullHalfW(-L * 0.45) + 2.4)]));
     });
 
 
@@ -4000,51 +4014,64 @@
       var collar = new THREE.TorusGeometry(3.0, 0.35, 6, 28);
       b.add(collar, MAT.orange, m4([0, SHIELD_TOP + 0.5, 0], [Math.PI / 2, 0, 0]));
 
-      /* ===== 封闭电梯井：居住舱顶 → 罩顶对接平台 ===== */
+      /* ===== 封闭电梯井：穿入居住舱，舱内开门 ===== */
       var shaft = new THREE.Group();
       var sb = new Batch();
-      var SH_BOT = 18.4, SH_TOP = 46.2, SH_H = SH_TOP - SH_BOT, SH_W = 6.4;
+      var SH_TOP = 46.2;
+      var DOME_APEX = 18.0;              /* 居住舱圆顶标高（半径 18 的球） */
+      var SH_IN = 13.2;                  /* 井筒伸入舱内的深度 */
+      var SH_BOT = SH_IN;
+      var SH_H = SH_TOP - SH_BOT;
+      var SH_W = 6.4;
 
-      /* 四角主柱（0.45 m 方柱，不再像细杆） */
+      /* 四角主柱 */
       [[-1, -1], [-1, 1], [1, 1], [1, -1]].forEach(function (c) {
-        sb.add(new THREE.BoxGeometry(0.45, SH_H, 0.45), MAT.metalGrey || MAT.metal,
+        sb.add(new THREE.BoxGeometry(0.45, SH_H, 0.45), MAT.metal,
           m4([c[0] * (SH_W / 2 - 0.22), SH_BOT + SH_H / 2, c[1] * (SH_W / 2 - 0.22)]));
       });
 
-      /* 四面壁板：分 7 段，段间留缝（真实井道观感） */
-      var SEG = 7;
+      /* 井壁：分段，舱外段用金属板，舱内段用浅色内衬 */
+      var SEG = 8;
       for (var sg = 0; sg < SEG; sg++) {
         var y0 = SH_BOT + SH_H * (sg / SEG);
-        var hh = SH_H / SEG - 0.18;
+        var hh = SH_H / SEG - 0.16;
         var yy = y0 + hh / 2;
-        /* 南北两面 */
+        var inside = yy < DOME_APEX + 0.6;
+        var wallMat = inside ? MAT.white : MAT.metalWarm;
         [-1, 1].forEach(function (sd) {
-          sb.add(new THREE.BoxGeometry(SH_W - 0.5, hh, 0.22), MAT.metalWarm,
+          sb.add(new THREE.BoxGeometry(SH_W - 0.5, hh, 0.22), wallMat,
             m4([0, yy, sd * (SH_W / 2 - 0.11)]));
-        });
-        /* 东西两面 */
-        [-1, 1].forEach(function (sd) {
-          sb.add(new THREE.BoxGeometry(0.22, hh, SH_W - 0.5), MAT.metalWarm,
+          sb.add(new THREE.BoxGeometry(0.22, hh, SH_W - 0.5), wallMat,
             m4([sd * (SH_W / 2 - 0.11), yy, 0]));
         });
-        /* 竖向窗带（每段一条，自发光） */
-        [-1, 1].forEach(function (sd) {
-          sb.add(new THREE.BoxGeometry(0.16, hh * 0.7, 0.9), MAT.glowBlue,
-            m4([sd * (SH_W / 2 + 0.02), yy, SH_W * 0.18]));
-        });
+        /* 舱外段加窗带 */
+        if (!inside) {
+          [-1, 1].forEach(function (sd) {
+            sb.add(new THREE.BoxGeometry(0.16, hh * 0.7, 0.9), MAT.glowBlue,
+              m4([sd * (SH_W / 2 + 0.02), yy, SH_W * 0.18]));
+          });
+        }
       }
 
-      /* 底部：坐在居住舱圆顶上的过渡基座 + 舱门 */
-      sb.add(new THREE.CylinderGeometry(4.6, 5.4, 1.2, 20), MAT.metalDark, m4([0, SH_BOT + 0.6, 0]));
-      sb.add(new THREE.BoxGeometry(3.4, 2.6, 0.3), MAT.metalDark, m4([0, SH_BOT + 2.2, SH_W / 2 + 0.12]));
-      sb.add(new THREE.BoxGeometry(3.6, 0.34, 0.34), MAT.orange, m4([0, SH_BOT + 3.5, SH_W / 2 + 0.12]));
-      /* 门框灯 */
-      sb.add(new THREE.BoxGeometry(0.18, 2.8, 0.18), MAT.growLight,
-        m4([-1.75, SH_BOT + 2.2, SH_W / 2 + 0.18]));
-      sb.add(new THREE.BoxGeometry(0.18, 2.8, 0.18), MAT.growLight,
-        m4([1.75, SH_BOT + 2.2, SH_W / 2 + 0.18]));
+      /* 舱内出入口：门开在井筒下部（垂直于舱内通道），带门框与灯 */
+      var doorY = SH_IN + 2.0;
+      sb.add(new THREE.BoxGeometry(3.2, 2.8, 0.24), MAT.metalDark, m4([0, doorY, SH_W / 2 + 0.02]));
+      sb.add(new THREE.BoxGeometry(3.4, 0.28, 0.3), MAT.orange, m4([0, doorY + 1.6, SH_W / 2 + 0.02]));
+      [-1.7, 1.7].forEach(function (sd) {
+        sb.add(new THREE.BoxGeometry(0.16, 3.0, 0.16), MAT.glowLight,
+          m4([sd, doorY, SH_W / 2 + 0.1]));
+      });
+      /* 舱内地面过渡板 */
+      sb.add(new THREE.BoxGeometry(5.2, 0.16, 3.2), MAT.grating,
+        m4([0, SH_IN - 0.2, SH_W / 2 + 1.4]));
 
-      /* 顶部：对接平台 + 环 + 护栏 */
+      /* 圆顶鞍座：坐在球面上（半径按位置算） */
+      var seatR = 4.9;
+      var seatY = Math.sqrt(Math.max(0, 18 * 18 - seatR * seatR));
+      sb.add(new THREE.CylinderGeometry(seatR, seatR * 1.16, 1.0, 24), MAT.metalDark,
+        m4([0, seatY - 0.3, 0]));
+
+      /* 顶部平台 */
       sb.add(new THREE.CylinderGeometry(5.2, 5.2, 0.5, 24), MAT.grating, m4([0, SH_TOP, 0]));
       var topRing = new THREE.TorusGeometry(4.2, 0.28, 6, 28);
       sb.add(topRing, MAT.orange, m4([0, SH_TOP + 0.45, 0], [Math.PI / 2, 0, 0]));
@@ -4058,9 +4085,9 @@
 
       shaft.add(sb.mesh('lift-shaft'));
       group.add(shaft);
-      W.layers.liftShaft = { top: SH_TOP, bottom: SH_BOT, half: SH_W / 2 };
+      W.layers.liftShaft = { top: SH_TOP, bottom: SH_IN, doorY: doorY, half: SH_W / 2 };
 
-      /* 地面管制站：小方舱 + 上视天线 */      /* 地面管制站：小方舱 + 上视天线 */
+      /* 地面管制站：小方舱 + 上视天线 */      /* 地面管制站：小方舱 + 上视天线 */      /* 地面管制站：小方舱 + 上视天线 */
       var cx = 30, cz = -26;
       b.add(new THREE.BoxGeometry(7, 3.4, 5), MAT.white, m4([cx, 1.7, cz]));
       b.add(new THREE.BoxGeometry(7.2, 1.0, 5.2), MAT.glass, m4([cx, 2.6, cz]));
@@ -6906,10 +6933,10 @@
 
           /* 轿厢：管道出来后才出现，在管道内上下 */
           var carTopY = bellyLocal - (fullLen + 0.2);          /* 井口标高 */
-          var carBotY = 20.2 - sky.alt;                          /* 舱顶门口（世界 20.2） */
+          var carBotY = ((W.layers.liftShaft ? (W.layers.liftShaft.doorY || 15.2) : 15.2) - sky.alt);
           var travel = Math.max(0.5, Math.abs(carTopY - carBotY));
           var carLocalY = carTopY - travel * carT;
-          var carShown = ext > 0.85;
+          var carShown = (phaseName === 'car-up' || phaseName === 'dwell' || phaseName === 'car-down');
           el.car.visible = carShown;
           el.car.position.set(el.house[0], carLocalY, el.house[2]);
         }
