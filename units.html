@@ -189,6 +189,7 @@
     <div class="h">SELECT</div>
     <button class="btn on" data-model="rover"><span class="sw"></span>巡视车<span class="k" style="margin-left:auto;opacity:.5">1</span></button>
     <button class="btn" data-model="ship"><span class="sw"></span>星际飞船<span class="k" style="margin-left:auto;opacity:.5">2</span></button>
+    <button class="btn" data-model="carrier"><span class="sw"></span>浮空母舰<span class="k" style="margin-left:auto;opacity:.5">3</span></button>
   </div>
   <div class="group">
     <div class="h">DISPLAY</div>
@@ -3140,26 +3141,7 @@
     });
 
     /* 桅杆群：三根不同高度，中间最高，顶部带横杆阵列 */
-    var masts = [[-L * 0.02, 8.5, 0], [-L * 0.075, 7.0, SW * 0.11], [-L * 0.075, 7.0, -SW * 0.11]];
-    masts.forEach(function (mz, mi) {
-      var mx2 = RX + mz[0], mh = mz[1], mzz = mz[2];
-      b.add(new THREE.CylinderGeometry(1.25, 1.55, 0.55, 14), MAT.hullGrey,
-        m4([mx2, baseY + 9.55, mzz]));
-      b.add(new THREE.CylinderGeometry(0.75, 1.05, 1.2, 12), MAT.hullGrey,
-        m4([mx2, baseY + 10.35, mzz]));
-      b.add(new THREE.CylinderGeometry(0.42, 0.68, mh, 10), MAT.hullDark,
-        m4([mx2, baseY + 10.9 + mh / 2, mzz]));
-      var topY3 = baseY + 10.9 + mh;
-      b.add(new THREE.BoxGeometry(0.22, 1.4, 0.22), MAT.hullDark,
-        m4([mx2, topY3 + 0.7, mzz]));
-      b.add(new THREE.BoxGeometry(2.6, 1.15, 0.18), MAT.hullGrey,
-        m4([mx2, topY3 + 1.45, mzz], [0.26, mi * 0.5, 0]));
-      b.add(new THREE.BoxGeometry(2.2, 0.78, 0.10),
-        new THREE.MeshStandardMaterial({ color: 0x8fd0ff, emissive: 0x2f7fb8, emissiveIntensity: 1.2, roughness: 0.4 }),
-        m4([mx2 + 0.05, topY3 + 1.45, mzz + 0.12], [0.26, mi * 0.5, 0]));
-      b.add(new THREE.SphereGeometry(0.26, 8, 6), MAT.glowLight,
-        m4([mx2, topY3 + 2.2, mzz]));
-    });
+    /* 主桅已移除：改为舰岛顶部一体化传感器（见 radar dish） */
 
     b.add(new THREE.BoxGeometry(L * 0.075, 3.4, SW * 0.86), MAT.hullGrey,
       m4([-L * 0.475, -1.1, 0]));
@@ -3334,28 +3316,9 @@
     }
 
     /* ---- 天线群：尾楼升起的小阵列 + 舰桥前的传感器 ---- */
-    for (var an2 = 0; an2 < 4; an2++) {
-      var anx = RX - L * 0.06 + (an2 % 2) * L * 0.05;
-      var anz = (an2 < 2 ? -1 : 1) * SW * 0.13 + (an2 % 2 ? 1.2 : -1.2);
-      var anh = 3.2 + (an2 % 3) * 1.1;
-      greebleLayer.add(new THREE.CylinderGeometry(1.05, 1.35, 0.45, 12), MAT.hullGrey,
-        m4([anx, Hh * 0.30 + 9.55, anz]));
-      greebleLayer.add(new THREE.CylinderGeometry(0.62, 0.85, 0.8, 10), MAT.hullGrey,
-        m4([anx, Hh * 0.30 + 10.15, anz]));
-      greebleLayer.add(new THREE.CylinderGeometry(0.24, 0.40, anh, 8), MAT.hullDark,
-        m4([anx, Hh * 0.30 + 10.5 + anh / 2, anz]));
-      if (an2 % 2 === 0) {
-        greebleLayer.add(new THREE.SphereGeometry(0.85, 14, 8, 0, TAU, 0, Math.PI / 2.6), MAT.hullWhite,
-          m4([anx, Hh * 0.30 + 10.5 + anh, anz], [Math.PI * 0.2, 0, 0]));
-      } else {
-        [-1, 0, 1].forEach(function (k3) {
-          greebleLayer.add(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 5), MAT.engineMetal,
-            m4([anx + k3 * 0.35, Hh * 0.30 + 10.5 + anh + 0.7, anz], [0, 0, k3 * 0.22]));
-        });
-      }
-      greebleLayer.add(new THREE.SphereGeometry(0.16, 6, 5), MAT.glowLight,
-        m4([anx, Hh * 0.30 + 10.5 + anh + 1.5, anz]));
-    }
+    /* 小天线塔已移除，改用舰体两侧的护盾节点与舷窗提供细节 */
+
+    /* 舰桥前的小型相控阵（三块斜板） */
     for (var pa = 0; pa < 3; pa++) {
       greebleLayer.add(new THREE.BoxGeometry(2.6, 1.6, 0.22), MAT.hullGrey,
         m4([IX + L * 0.045, Hh * 0.28 + 3.2, IZ - SW * 0.12 + pa * 1.1], [0, 0, 0.22]));
