@@ -3799,23 +3799,24 @@
     });
 
 
-    /* 管底对接头：环座 + 4 个抓爪（到位后闭锁） */
+    /* 管底对接头：卡箍环 + 螺栓（简洁，不用长爪） */
     var latchRig = new THREE.Group();
     latchRig.position.set(0, -(Hh * 0.72) - 0.3, 0);
-    var latchBase = new THREE.Mesh(new THREE.CylinderGeometry(3.05, 3.05, 0.5, 20), MAT.hullGrey);
-    latchRig.add(latchBase);
-    var latches = [];
-    for (var lj = 0; lj < 4; lj++) {
-      var pa = (lj / 4) * TAU;
-      var lg = new THREE.Group();
-      lg.position.set(Math.cos(pa) * 2.9, -0.28, Math.sin(pa) * 2.9);
-      lg.rotation.y = -pa;
-      var lm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.10, 0.34), MAT.accentRed);
-      lm.position.set(0, -0.55, 0);
-      lg.add(lm);
-      latchRig.add(lg);
-      latches.push(lg);
+    var lb = new Batch();
+    /* 主环 */
+    lb.add(new THREE.CylinderGeometry(3.10, 3.10, 0.55, 24), MAT.hullGrey, m4([0, -0.25, 0]));
+    /* 上下压环（细） */
+    lb.add(new THREE.CylinderGeometry(3.22, 3.22, 0.12, 24), MAT.hullDark, m4([0, 0.02, 0]));
+    lb.add(new THREE.CylinderGeometry(3.22, 3.22, 0.12, 24), MAT.hullDark, m4([0, -0.52, 0]));
+    /* 12 颗螺栓 */
+    for (var bj = 0; bj < 12; bj++) {
+      var ba2 = (bj / 12) * TAU;
+      lb.add(new THREE.CylinderGeometry(0.13, 0.13, 0.22, 6), MAT.engineMetal,
+        m4([Math.cos(ba2) * 3.12, -0.25, Math.sin(ba2) * 3.12]));
     }
+    /* 底部导向锥（伸进井口） */
+    lb.add(new THREE.CylinderGeometry(2.72, 3.02, 0.9, 24, 1, true), MAT.hullGrey, m4([0, -0.92, 0]));
+    latchRig.add(lb.mesh('latch-collar'));
     latchRig.visible = false;
     group.add(latchRig);
 
@@ -3833,7 +3834,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, sleeves: sleeves, latchRig: latchRig, latches: latches, tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, sleeves: sleeves, latchRig: latchRig, latches: [], tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
@@ -6980,41 +6981,31 @@
                 hd.g.rotation.z = -hd.sd * ext * 1.15;
               });
             }
-            var zoneVis = function (i, x) { return x > 0.02 + i * 0.24; };
-            /* 三级套筒：沿"舰腹→井口"的间隙依次滑出（缓动） */
+            /* 三级套筒：沿"舰腹→井口"的间隙依次滑出（缓动，无突变） */
             var ease = function (x) { return x * x * (3 - 2 * x); };
-            /* 世界坐标下的间隙：舰腹底面 → 井口顶面 */
             var bellyWorld2 = sky.alt + bellyLocal;
             var gap = Math.max(2.0, bellyWorld2 - (shaftTop + 0.2));
+            var fracs = [0.00, 0.28, 0.56];          /* 顶端位置（0 = 贴着舰腹） */
             if (el.sleeves) {
-              var fracs = [0.16, 0.45, 0.74];
               el.sleeves.forEach(function (sv, si) {
-                var t0 = si * 0.26;
-                var stage = ease(Math.min(1, Math.max(0, (ext - t0) / 0.5)));
-                sv.grp.visible = zoneVis(si, ext);
-                /* 长度：约间隙的 42%，位置按比例下滑 */
-                sv.grp.scale.y = Math.max(0.25, (gap * 0.42) / sv.len);
+                var t0 = si * 0.22;
+                var stage = ease(Math.min(1, Math.max(0, (ext - t0) / 0.55)));
+                /* 长度从 0 平滑长到目标值，避免"一节节蹦出来" */
+                sv.grp.visible = ext > 0.01;
+                var lenW = gap * 0.44 * Math.max(0.02, stage);
+                sv.grp.scale.y = lenW / sv.len;
                 sv.grp.position.y = bellyLocal - gap * fracs[si] * stage;
               });
             }
-            /* 对接头：跟随最后一级到底 */
+            /* 对接卡箍：随最后一级下行，贴到井口 */
             if (el.latchRig) {
-              var latchStage = ease(Math.min(1, Math.max(0, (ext - 0.72) / 0.28)));
-              el.latchRig.visible = ext > 0.55;
-              el.latchRig.position.y = bellyLocal - gap * 0.74 - gap * 0.26 * latchStage;
-              var close = Math.min(1, Math.max(0, (ext - 0.92) / 0.08));
-              (el.latches || []).forEach(function (lg, li2) {
-                lg.rotation.z = -close * 0.55;
-                lg.rotation.x = close * 0.18 * (li2 % 2 ? 1 : -1);
-              });
+              var latchStage = ease(Math.min(1, Math.max(0, (ext - 0.66) / 0.34)));
+              el.latchRig.visible = ext > 0.5;
+              el.latchRig.position.y = bellyLocal - gap * 0.56 * ease(Math.min(1, Math.max(0, (ext - 0.44) / 0.55))) - gap * 0.42 * latchStage;
             }
+            /* 旧的褶皱环组不再使用，避免"一环一环" */
+            if (el.tunnel) el.tunnel.visible = false;
 
-            /* 筒体：按长度缩放（网格高 1，顶端在 0） */
-            if (el.tube) {
-              el.tube.visible = ext > 0.9;
-              el.tube.scale.y = Math.max(0.1, gap * 0.55);
-              el.tube.position.y = -(gap * 0.28) - (gap * 0.27) * Math.min(1, Math.max(0, (ext - 0.9) / 0.1));
-            }
             /* 环箍：沿长度均布 */
             if (el.tunnelRings) {
               var rn = el.tunnelRings.length;

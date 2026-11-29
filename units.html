@@ -3697,23 +3697,24 @@
     });
 
 
-    /* 管底对接头：环座 + 4 个抓爪（到位后闭锁） */
+    /* 管底对接头：卡箍环 + 螺栓（简洁，不用长爪） */
     var latchRig = new THREE.Group();
     latchRig.position.set(0, -(Hh * 0.72) - 0.3, 0);
-    var latchBase = new THREE.Mesh(new THREE.CylinderGeometry(3.05, 3.05, 0.5, 20), MAT.hullGrey);
-    latchRig.add(latchBase);
-    var latches = [];
-    for (var lj = 0; lj < 4; lj++) {
-      var pa = (lj / 4) * TAU;
-      var lg = new THREE.Group();
-      lg.position.set(Math.cos(pa) * 2.9, -0.28, Math.sin(pa) * 2.9);
-      lg.rotation.y = -pa;
-      var lm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.10, 0.34), MAT.accentRed);
-      lm.position.set(0, -0.55, 0);
-      lg.add(lm);
-      latchRig.add(lg);
-      latches.push(lg);
+    var lb = new Batch();
+    /* 主环 */
+    lb.add(new THREE.CylinderGeometry(3.10, 3.10, 0.55, 24), MAT.hullGrey, m4([0, -0.25, 0]));
+    /* 上下压环（细） */
+    lb.add(new THREE.CylinderGeometry(3.22, 3.22, 0.12, 24), MAT.hullDark, m4([0, 0.02, 0]));
+    lb.add(new THREE.CylinderGeometry(3.22, 3.22, 0.12, 24), MAT.hullDark, m4([0, -0.52, 0]));
+    /* 12 颗螺栓 */
+    for (var bj = 0; bj < 12; bj++) {
+      var ba2 = (bj / 12) * TAU;
+      lb.add(new THREE.CylinderGeometry(0.13, 0.13, 0.22, 6), MAT.engineMetal,
+        m4([Math.cos(ba2) * 3.12, -0.25, Math.sin(ba2) * 3.12]));
     }
+    /* 底部导向锥（伸进井口） */
+    lb.add(new THREE.CylinderGeometry(2.72, 3.02, 0.9, 24, 1, true), MAT.hullGrey, m4([0, -0.92, 0]));
+    latchRig.add(lb.mesh('latch-collar'));
     latchRig.visible = false;
     group.add(latchRig);
 
@@ -3731,7 +3732,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, sleeves: sleeves, latchRig: latchRig, latches: latches, tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, sleeves: sleeves, latchRig: latchRig, latches: [], tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
