@@ -3201,6 +3201,7 @@
 
     /* 横向翼板：从第二层向两侧伸出，端部带立鳍（参考图最上方的横向片） */
     var wingY = baseY + 4.0 + 2.8 * 0.62;
+    var SD_WING_OUT = SW * 0.25 + SW * 0.42 / 2;   /* 翼板外缘的 |z| */
     [-1, 1].forEach(function (sd) {
       b.add(new THREE.BoxGeometry(L * 0.135, 0.85, SW * 0.42), MAT.hullWhite,
         m4([RX - L * 0.01, wingY, sd * (SW * 0.25)], [0, 0, sd * 0.07]));
@@ -3241,10 +3242,14 @@
         b.add(rod, MAT.engineMetal, mmx);
       }
       /* 翼端立鳍 */
-      b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
-        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.44)], [0, 0, sd * 0.18]));
-      b.add(new THREE.BoxGeometry(L * 0.045, 1.0, 0.38), MAT.accentRed,
-        m4([RX - L * 0.03, wingY + 2.3, sd * (SW * 0.55)], [0, 0, sd * 0.18]));
+      /* 翼端立鳍：坐落在翼面外缘 */
+      var finZ = SD_WING_OUT;              /* 与翼板外缘一致 */
+      b.add(new THREE.BoxGeometry(L * 0.075, 1.9, 0.30), MAT.hullGrey,
+        m4([RX - L * 0.02, wingY + 0.95, sd * finZ], [0, 0, sd * 0.12]));
+      b.add(new THREE.BoxGeometry(L * 0.065, 0.55, 0.24), MAT.accentRed,
+        m4([RX - L * 0.03, wingY + 1.65, sd * finZ], [0, 0, sd * 0.12]));
+      b.add(new THREE.BoxGeometry(L * 0.09, 0.16, 0.5), MAT.hullDark,
+        m4([RX - L * 0.02, wingY + 0.1, sd * finZ]));
     });
 
     /* 桅杆群：三根不同高度，中间最高，顶部带横杆阵列 */
@@ -3490,11 +3495,14 @@
         m4([dx2, Hh * 0.30 + 8.75, dz2]));
       sciFiLayer.add(new THREE.CylinderGeometry(0.16, 0.24, 3.4, 8), MAT.hullGrey,
         m4([dx2, Hh * 0.30 + 9.0, dz2]));
-      var dish = new THREE.SphereGeometry(2.2, 18, 10, 0, TAU, 0, Math.PI / 2.8);
-      sciFiLayer.add(dish, MAT.hullWhite,
-        m4([dx2, Hh * 0.30 + 10.6, dz2], [Math.PI * 0.22, 0, sd * 0.25]));
-      sciFiLayer.add(new THREE.SphereGeometry(0.26, 8, 6), glowWhite,
-        m4([dx2, Hh * 0.30 + 12.1, dz2]));
+      /* 碟面：直接坐在立柱顶端的万向节上 */
+      var stemTop = Hh * 0.30 + 9.0 + 1.7;
+      sciFiLayer.add(new THREE.SphereGeometry(0.42, 8, 6), MAT.hullDark,
+        m4([dx2, stemTop, dz2]));
+      sciFiLayer.add(new THREE.SphereGeometry(2.2, 18, 10, 0, TAU, 0, Math.PI / 2.8), MAT.hullWhite,
+        m4([dx2, stemTop + 0.15, dz2], [Math.PI * 0.22, 0, sd * 0.25]));
+      sciFiLayer.add(new THREE.SphereGeometry(0.24, 8, 6), glowWhite,
+        m4([dx2, stemTop + 1.35, dz2]));
     });
 
     /* 5) 护盾发射器：沿舰体分布 10 处小节点（发光 + 环座） */
@@ -3684,6 +3692,21 @@
     group.add(car);
     group.add(rails);
 
+
+    /* ---- 舰腹舱门：两片外翻门，管道伸出前先打开 ---- */
+    var hatchDoors = [];
+    [-1, 1].forEach(function (sd) {
+      var dg = new THREE.Group();
+      var db = new Batch();
+      db.add(new THREE.BoxGeometry(0.22, 4.0, 3.3), MAT.hullGrey, m4([0, -1.9, sd * 1.65]));
+      db.add(new THREE.BoxGeometry(0.12, 3.4, 2.9), MAT.hullDark, m4([-0.14, -1.9, sd * 1.65]));
+      db.add(new THREE.BoxGeometry(0.10, 0.30, 3.2), MAT.orange, m4([-0.18, -3.4, sd * 1.65]));
+      dg.add(db.mesh('hatch-door'));
+      dg.position.set(0, -(Hh * 0.72) - 0.15, sd * 1.0);
+      group.add(dg);
+      hatchDoors.push({ g: dg, sd: sd });
+    });
+
     /* 对接通道：从井道口向下伸缩的褶皱管，与电梯轿厢对接 */
     var dockTunnel = new THREE.Group();
     var tBody = new THREE.Mesh(
@@ -3731,7 +3754,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
@@ -5664,26 +5687,9 @@
         ? buildRoverUnit(THREE)
         : new THREE.Group();
       g.scale.setScalar(1.0);
-      var rig = new THREE.Group();
-      var rbb = new Batch();
-      rbb.add(new THREE.BoxGeometry(0.34, 0.22, 0.34), MAT.metalDark, m4([0, 0, 0]));
-      rbb.add(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 8), MAT.metal, m4([0, -0.55, 0]));
-      rbb.add(new THREE.ConeGeometry(0.13, 0.26, 8), MAT.orange, m4([0, -1.05, 0], [Math.PI, 0, 0]));
-      rig.add(rbb.mesh('rover-drill'));
-      /* 钻具托架：与车体相连，避免看起来悬空 */
-      var rigMount = new THREE.Group();
-      var rmb = new Batch();
-      rmb.add(new THREE.BoxGeometry(0.46, 0.18, 0.46), MAT.metalDark, m4([0, 0.02, 0]));
-      rmb.add(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 8), MAT.metal, m4([0, -0.2, 0]));
-      rmb.add(new THREE.BoxGeometry(0.5, 0.1, 0.16), MAT.metal, m4([0, 0.12, 0]));
-      rigMount.add(rmb.mesh('drill-mount'));
-      rigMount.position.set(0.55, 0.72, 1.28);
-      g.add(rigMount);
-
-      rig.position.set(0.55, 0.52, 1.28);
-      rig.visible = false;
-      g.add(rig);
-      W.layers.roverDrill = rig;
+      var armMesh = g.getObjectByName('arm');
+      W.layers.roverArm = armMesh ? armMesh.parent : null;
+      W.layers.roverDrill = null;
 
       /* 钻取扬尘 */
       var rdN = 70, rdPos = new Float32Array(rdN * 3), rr2 = rng(31);
@@ -5699,7 +5705,7 @@
         color: 0xd9a878, size: 0.09, transparent: true, opacity: 0.55,
         depthWrite: false, sizeAttenuation: true
       }));
-      rdPts.position.set(0.55, 0.12, 1.28);
+      rdPts.position.set(0.10, 0.15, 2.35);
       rdPts.visible = false;
       g.add(rdPts);
       W.layers.roverDust = rdPts;
@@ -6889,6 +6895,12 @@
             el.tunnel.visible = ext > 0.02;
             el.tunnel.position.y = bellyLocal;
             el.tunnel.scale.set(1, 1, 1);
+            /* 舱门：先开，再伸管 */
+            if (el.hatches) {
+              el.hatches.forEach(function (hd) {
+                hd.g.rotation.z = -hd.sd * ext * 1.15;
+              });
+            }
             /* 筒体：按长度缩放（网格高 1，顶端在 0） */
             if (el.tube) {
               el.tube.scale.y = tl;
@@ -6935,12 +6947,11 @@
         if (state.stopLeft > 0) {
           state.stopLeft -= dt;
           var dprog = 1 - Math.max(0, state.stopLeft) / state.stopDur;
-          if (W.layers.roverDrill) {
-            var rig2 = W.layers.roverDrill;
-            rig2.visible = true;
-            var out = dprog < 0.22 ? dprog / 0.22 : (dprog > 0.74 ? Math.max(0, 1 - (dprog - 0.74) / 0.26) : 1);
-            rig2.position.y = 0.52 - out * 0.26;
-            if (dprog > 0.22 && dprog < 0.74) rig2.rotation.y += dt * 11;
+          if (W.layers.roverArm) {
+            var armG = W.layers.roverArm;
+            var dOut = dprog < 0.22 ? dprog / 0.22 : (dprog > 0.74 ? Math.max(0, 1 - (dprog - 0.74) / 0.26) : 1);
+            armG.rotation.x = -0.12 - dOut * 0.55;
+            armG.rotation.z = (dprog > 0.22 && dprog < 0.74) ? Math.sin(time * 9) * 0.06 : armG.rotation.z * 0.9;
           }
           /* 扬尘：钻点处喷出 */
           if (W.layers.roverDust) {
@@ -6964,7 +6975,7 @@
             W.layers.roverMast.rotation.y = Math.sin(dprog * Math.PI * 2) * 0.5;
           }
         } else {
-          if (W.layers.roverDrill) W.layers.roverDrill.visible = false;
+          if (W.layers.roverArm) { W.layers.roverArm.rotation.x *= 0.92; W.layers.roverArm.rotation.z *= 0.92; }
           if (W.layers.roverDust) W.layers.roverDust.visible = false;
           if (W.layers.roverMast) {
             W.layers.roverMast.rotation.z *= 0.92;
@@ -7088,7 +7099,7 @@
     function fixHotspotAnchors() {
       var P = PARAMS;
       W.hotspots.forEach(function (h) {
-        if (h.id === 'berm') { h.hidden = true; return; }   /* 防辐射堤已删除 */
+        if (h.id === 'berm') { h.hidden = true; return; }   /* 旧防护堤：已删除 */
         var box, c;
 
         /* 逐个按语义定位，避免整组包围盒把标签拉到奇怪的位置 */
@@ -7130,12 +7141,24 @@
         }
       });
 
+      /* 电梯井热区（跟随井架/管道高度） */
+      if (!W.hotspots.some(function (h) { return h.id === 'lift'; })) {
+        W.hotspots.push({
+          id: 'lift', title: '电梯井', en: 'LIFT SHAFT', tag: '交通',
+          anchor: V(0, 30, 0), radius: 26,
+          stats: [['井高', '33 m'], ['轿厢', '6 人'], ['行程', '15 → 46 m']],
+          desc: '封闭井筒贯通居住舱与罩顶对接平台；母舰停泊后放出对接管道，轿厢沿井道升降。'
+        });
+        W.hotspots[W.hotspots.length - 1].follow = 'lift';
+      }
+
       /* 新增：浮空母舰热区 */
       if (!W.hotspots.some(function (h) { return h.id === 'carrier'; })) {
         W.hotspots.push({
           id: 'carrier', title: '浮空母舰', en: 'AEROSTAT CARRIER', tag: '观测区',
           anchor: V(0, 60, 0), radius: 70,
-          stats: [['全长', '118 m'], ['舷宽', '30 m'], ['停泊高度', '72 m']]
+          stats: [['全长', '118 m'], ['舷宽', '34 m'], ['停泊高度', '72 m']],
+          desc: '大气层内的观测与运输母舰，双层装甲舰体与五台卧式推进舱；可下放对接管道，经电梯井与地面基地连通。'
         });
         W.hotspots[W.hotspots.length - 1].follow = 'carrier';
       }
@@ -7566,6 +7589,16 @@ return W;
     if (kind === 'rover' && W.layers.rover && W.layers.rover.group) {
       var g = W.layers.rover.group;
       return new THREE.Vector3(g.position.x, g.position.y + 4.2, g.position.z);
+    }
+    if (kind === 'lift') {
+      /* 井口平台标高；有轿厢时跟随轿厢 */
+      var top = (W.layers.liftShaft && W.layers.liftShaft.top) || 46;
+      var el = W.layers.skyBase && W.layers.skyBase.elevator;
+      if (el && el.car && el.car.visible && W.layers.skyBase.group) {
+        var wy = W.layers.skyBase.group.position.y + el.car.position.y;
+        if (wy < top) return new THREE.Vector3(0, wy + 2, 0);
+      }
+      return new THREE.Vector3(0, top - 4, 0);
     }
     if (kind === 'carrier' && W.layers.skyBase) {
       var s = W.layers.skyBase.group;

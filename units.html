@@ -148,6 +148,13 @@
     .right{max-height:52vh}
     .left{max-height:46vh}
   }
+
+<style>
+  .group > .h { cursor: pointer; user-select: none; }
+  .group > .h::after { content: "\25be"; float: right; opacity: .45; font-size: 10px; }
+  .group.collapsed > .h::after { content: "\25b8"; }
+  .group.collapsed > .btn { display: none; }
+</style>
 </style>
 <script>(function(){ if(/[?&]ui=0/.test(location.search)) document.documentElement.classList.add('noui'); })();</script></head>
 <body>
@@ -197,8 +204,6 @@
     <button class="btn on" data-toggle="labels"><span class="sw"></span>部件标注</button>
     <button class="btn" data-toggle="wire"><span class="sw"></span>线框</button>
     <button class="btn on" data-toggle="dims"><span class="sw"></span>尺寸标注</button>
-    <button class="btn" data-toggle="section"><span class="sw"></span>剖切看内部</button>
-    <button class="btn" data-toggle="flame"><span class="sw"></span>发动机尾焰</button>
   </div>
 </aside>
 
@@ -3094,6 +3099,7 @@
 
     /* 横向翼板：从第二层向两侧伸出，端部带立鳍（参考图最上方的横向片） */
     var wingY = baseY + 4.0 + 2.8 * 0.62;
+    var SD_WING_OUT = SW * 0.25 + SW * 0.42 / 2;   /* 翼板外缘的 |z| */
     [-1, 1].forEach(function (sd) {
       b.add(new THREE.BoxGeometry(L * 0.135, 0.85, SW * 0.42), MAT.hullWhite,
         m4([RX - L * 0.01, wingY, sd * (SW * 0.25)], [0, 0, sd * 0.07]));
@@ -3134,10 +3140,14 @@
         b.add(rod, MAT.engineMetal, mmx);
       }
       /* 翼端立鳍 */
-      b.add(new THREE.BoxGeometry(L * 0.075, 2.4, 0.35), MAT.hullGrey,
-        m4([RX - L * 0.02, wingY + 1.2, sd * (SW * 0.44)], [0, 0, sd * 0.18]));
-      b.add(new THREE.BoxGeometry(L * 0.045, 1.0, 0.38), MAT.accentRed,
-        m4([RX - L * 0.03, wingY + 2.3, sd * (SW * 0.55)], [0, 0, sd * 0.18]));
+      /* 翼端立鳍：坐落在翼面外缘 */
+      var finZ = SD_WING_OUT;              /* 与翼板外缘一致 */
+      b.add(new THREE.BoxGeometry(L * 0.075, 1.9, 0.30), MAT.hullGrey,
+        m4([RX - L * 0.02, wingY + 0.95, sd * finZ], [0, 0, sd * 0.12]));
+      b.add(new THREE.BoxGeometry(L * 0.065, 0.55, 0.24), MAT.accentRed,
+        m4([RX - L * 0.03, wingY + 1.65, sd * finZ], [0, 0, sd * 0.12]));
+      b.add(new THREE.BoxGeometry(L * 0.09, 0.16, 0.5), MAT.hullDark,
+        m4([RX - L * 0.02, wingY + 0.1, sd * finZ]));
     });
 
     /* 桅杆群：三根不同高度，中间最高，顶部带横杆阵列 */
@@ -3383,11 +3393,14 @@
         m4([dx2, Hh * 0.30 + 8.75, dz2]));
       sciFiLayer.add(new THREE.CylinderGeometry(0.16, 0.24, 3.4, 8), MAT.hullGrey,
         m4([dx2, Hh * 0.30 + 9.0, dz2]));
-      var dish = new THREE.SphereGeometry(2.2, 18, 10, 0, TAU, 0, Math.PI / 2.8);
-      sciFiLayer.add(dish, MAT.hullWhite,
-        m4([dx2, Hh * 0.30 + 10.6, dz2], [Math.PI * 0.22, 0, sd * 0.25]));
-      sciFiLayer.add(new THREE.SphereGeometry(0.26, 8, 6), glowWhite,
-        m4([dx2, Hh * 0.30 + 12.1, dz2]));
+      /* 碟面：直接坐在立柱顶端的万向节上 */
+      var stemTop = Hh * 0.30 + 9.0 + 1.7;
+      sciFiLayer.add(new THREE.SphereGeometry(0.42, 8, 6), MAT.hullDark,
+        m4([dx2, stemTop, dz2]));
+      sciFiLayer.add(new THREE.SphereGeometry(2.2, 18, 10, 0, TAU, 0, Math.PI / 2.8), MAT.hullWhite,
+        m4([dx2, stemTop + 0.15, dz2], [Math.PI * 0.22, 0, sd * 0.25]));
+      sciFiLayer.add(new THREE.SphereGeometry(0.24, 8, 6), glowWhite,
+        m4([dx2, stemTop + 1.35, dz2]));
     });
 
     /* 5) 护盾发射器：沿舰体分布 10 处小节点（发光 + 环座） */
@@ -3577,6 +3590,21 @@
     group.add(car);
     group.add(rails);
 
+
+    /* ---- 舰腹舱门：两片外翻门，管道伸出前先打开 ---- */
+    var hatchDoors = [];
+    [-1, 1].forEach(function (sd) {
+      var dg = new THREE.Group();
+      var db = new Batch();
+      db.add(new THREE.BoxGeometry(0.22, 4.0, 3.3), MAT.hullGrey, m4([0, -1.9, sd * 1.65]));
+      db.add(new THREE.BoxGeometry(0.12, 3.4, 2.9), MAT.hullDark, m4([-0.14, -1.9, sd * 1.65]));
+      db.add(new THREE.BoxGeometry(0.10, 0.30, 3.2), MAT.orange, m4([-0.18, -3.4, sd * 1.65]));
+      dg.add(db.mesh('hatch-door'));
+      dg.position.set(0, -(Hh * 0.72) - 0.15, sd * 1.0);
+      group.add(dg);
+      hatchDoors.push({ g: dg, sd: sd });
+    });
+
     /* 对接通道：从井道口向下伸缩的褶皱管，与电梯轿厢对接 */
     var dockTunnel = new THREE.Group();
     var tBody = new THREE.Mesh(
@@ -3624,7 +3652,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
@@ -3796,7 +3824,7 @@
     ship = buildShipUnit(THREE);
     ship.position.y = 2.4;
     carrier = (typeof buildCarrierUnit === 'function') ? buildCarrierUnit(THREE) : new THREE.Group();
-    carrier.position.set(0, 0, 0);
+    carrier.position.set(0, 9.8, 0);
     srgbFix(rover);
     srgbFix(ship);
     srgbFix(carrier);
@@ -4342,5 +4370,14 @@
 
 </script>
 
+<script>
+(function () {
+  document.querySelectorAll('.group > .h').forEach(function (h) {
+    h.addEventListener('click', function () {
+      h.parentNode.classList.toggle('collapsed');
+    });
+  });
+})();
+</script>
 </body>
 </html>
