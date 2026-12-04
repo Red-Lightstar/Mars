@@ -5701,23 +5701,17 @@
       var b = new Batch();
 
       b.add(new THREE.CylinderGeometry(P.radius, P.radius + 0.6, 0.8, 64), MAT.metalDark, m4([0, 0.4, 0]));
-      [6, 10.5, 14.5].forEach(function (r, i) {
+      [6, 9.5, 12.5].forEach(function (r, i) {
         var ring = new THREE.TorusGeometry(r, 0.22, 4, 72);
         ring.rotateX(Math.PI / 2);
         b.add(ring, i === 1 ? MAT.orange : MAT.white, m4([0, 0.84, 0]));
       });
-      /* 十字标旋转 45°，与飞船四条支腿对齐 */
-      b.add(new THREE.BoxGeometry(16, 0.1, 0.5), MAT.white, m4([0, 0.85, 0], [0, Math.PI / 4, 0]));
-      b.add(new THREE.BoxGeometry(0.5, 0.1, 16), MAT.white, m4([0, 0.85, 0], [0, Math.PI / 4, 0]));
-      /* 四个支腿落点（圆盘 + 环） */
-      for (var lg2 = 0; lg2 < 4; lg2++) {
-        var la2 = (lg2 / 4) * TAU + Math.PI / 4;
-        var lx = Math.cos(la2) * 8.6, lz = Math.sin(la2) * 8.6;
-        b.add(new THREE.CylinderGeometry(1.5, 1.5, 0.12, 20), MAT.metalDark, m4([lx, 0.86, lz]));
-        var lr = new THREE.TorusGeometry(1.5, 0.13, 4, 24);
-        lr.rotateX(Math.PI / 2);
-        b.add(lr, MAT.orange, m4([lx, 0.90, lz]));
-      }
+      /* 十字标：旋转 45°，四条臂正对四座登舰坡道 */
+      b.add(new THREE.BoxGeometry(17, 0.1, 0.5), MAT.white, m4([0, 0.85, 0], [0, Math.PI / 4, 0]));
+      b.add(new THREE.BoxGeometry(0.5, 0.1, 17), MAT.white, m4([0, 0.85, 0], [0, Math.PI / 4, 0]));
+      /* 中心圆盘 */
+      b.add(new THREE.CylinderGeometry(2.2, 2.2, 0.06, 24), MAT.orange, m4([0, 0.86, 0]));
+      b.add(new THREE.CylinderGeometry(1.7, 1.7, 0.08, 24), MAT.metalDark, m4([0, 0.88, 0]));
       for (var i = 0; i < 4; i++) {
         var a = (i / 4) * TAU + Math.PI / 4;
         b.add(new THREE.BoxGeometry(9, 3.4, 1.2), MAT.metalWarm,
