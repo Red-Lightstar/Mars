@@ -3711,14 +3711,14 @@
     /* 腔口外圈（贴在壳面上，略微外露） */
     bh.add(new THREE.CylinderGeometry(4.46, 4.46, 0.22, 26), MAT.hullGrey,
       m4([0, SKIN - 0.05, 0]));
-    /* 孔口四边框（把开口"框"出来） */
-    [[0, HOLE / 2 + 0.45], [0, -HOLE / 2 - 0.45]].forEach(function (f) {
-      bh.add(new THREE.BoxGeometry(HOLE + 1.6, 0.32, 0.9), MAT.hullGrey,
-        m4([f[0], SKIN - 0.12, f[1]]));
+    /* 孔口细边框：四条 0.45 m 宽的窄条，贴着洞口（不挡视线） */
+    [[0, HOLE / 2 + 0.22], [0, -HOLE / 2 - 0.22]].forEach(function (f) {
+      bh.add(new THREE.BoxGeometry(HOLE + 0.9, 0.22, 0.45), MAT.hullGrey,
+        m4([f[0], SKIN - 0.10, f[1]]));
     });
     [-1, 1].forEach(function (sd) {
-      bh.add(new THREE.BoxGeometry(0.9, 0.32, HOLE + 0.2), MAT.hullGrey,
-        m4([sd * (HOLE / 2 + 0.45), SKIN - 0.12, 0]));
+      bh.add(new THREE.BoxGeometry(0.45, 0.22, HOLE + 0.2), MAT.hullGrey,
+        m4([sd * (HOLE / 2 + 0.22), SKIN - 0.10, 0]));
     });
     /* 孔口发光边：远处也能看到"这里有开口" */
     var rimGlow = new THREE.Mesh(
@@ -3739,14 +3739,17 @@
       bayHole.add(rg3);
     });
 
-    /* 四条滑动导轨（盖板往 +X 收进去） */
-    [-1, 1].forEach(function (sd) {
-      bh.add(new THREE.BoxGeometry(HOLE * 2.2, 0.22, 0.34), MAT.engineMetal,
-        m4([HOLE * 0.55, SKIN - 0.22, sd * (HOLE / 2 - 0.3)]));
+    /* 四角导向块（不再用长导轨，避免遮挡洞口） */
+    [-1, 1].forEach(function (sdx) {
+      [-1, 1].forEach(function (sdz) {
+        bh.add(new THREE.BoxGeometry(1.1, 0.28, 1.1), MAT.engineMetal,
+          m4([sdx * (HOLE / 2 + 0.55), SKIN - 0.10, sdz * (HOLE / 2 + 0.55)]));
+      });
     });
     /* 收纳槽（盖板滑进去的地方） */
-    bh.add(new THREE.BoxGeometry(HOLE + 0.6, 0.5, HOLE + 0.4), MAT.hullDark,
-      m4([HOLE * 1.12, SKIN - 0.18, 0]));
+    /* 盖板收纳槽：贴在壳面内，只露出一道窄缝 */
+    bh.add(new THREE.BoxGeometry(HOLE * 0.96, 0.30, HOLE * 0.44), MAT.hullDark,
+      m4([HOLE * 1.04, SKIN + 0.02, 0]));
     bayHole.add(bh.mesh('bay-hole'));
     group.add(bayHole);
 
