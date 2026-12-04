@@ -3779,19 +3779,31 @@
     bayHole.add(bh.mesh('bay-hole'));
     group.add(bayHole);
 
-    /* 滑动盖板（单独一组，便于沿 X 移动） */
+    /* 圆形滑动盖板（与圆形舱口匹配，边缘压住法兰） */
     var hatchCover = new THREE.Group();
     var hc = new Batch();
-    hc.add(new THREE.BoxGeometry(HOLE + 0.35, 0.34, HOLE + 0.35), MAT.hullGrey, m4([0, 0, 0]));
-    hc.add(new THREE.BoxGeometry(HOLE + 0.15, 0.10, HOLE + 0.15), MAT.hullWhite, m4([0, 0.22, 0]));
-    /* 盖板上的加强肋与警示条 */
-    for (var cr = 0; cr < 4; cr++) {
-      hc.add(new THREE.BoxGeometry(HOLE + 0.2, 0.10, 0.3), MAT.hullDark,
-        m4([0, -0.20, -HOLE / 2 + 1.1 + cr * (HOLE - 2.2) / 3]));
+    var COVER_R = 4.78;
+    /* 盖板盘：比舱口法兰内径大，盖上后完全遮住 */
+    hc.add(new THREE.CylinderGeometry(COVER_R, COVER_R, 0.34, 32), MAT.hullGrey, m4([0, 0, 0]));
+    /* 上表面浅色面板 + 下表面 */
+    hc.add(new THREE.CylinderGeometry(COVER_R - 0.28, COVER_R - 0.28, 0.06, 32), MAT.hullWhite, m4([0, 0.20, 0]));
+    /* 边缘凸唇（压在法兰上，消除缝隙） */
+    var hcLip = new THREE.TorusGeometry(COVER_R - 0.10, 0.13, 6, 32);
+    hcLip.rotateX(Math.PI / 2);
+    hc.add(hcLip, MAT.hullDark, m4([0, 0.16, 0]));
+    /* 6 条辐射加强肋 */
+    for (var hr = 0; hr < 6; hr++) {
+      var ha2 = (hr / 6) * TAU;
+      hc.add(new THREE.BoxGeometry(COVER_R - 0.5, 0.12, 0.42), MAT.hullDark,
+        m4([0, -0.22, 0], [0, ha2, 0]));
     }
-    hc.add(new THREE.BoxGeometry(HOLE * 0.5, 0.08, 0.4), MAT.accentRed, m4([0, 0.28, HOLE / 2 - 0.9]));
+    /* 中心锁扣 + 红色警示扇区 */
+    hc.add(new THREE.CylinderGeometry(0.85, 0.95, 0.26, 16), MAT.engineMetal, m4([0, -0.30, 0]));
+    hc.add(new THREE.BoxGeometry(1.9, 0.08, 0.5), MAT.accentRed, m4([COVER_R * 0.62, 0.24, 0]));
     hatchCover.add(hc.mesh('hatch-cover'));
-    hatchCover.position.set(0, SKIN - 0.26, 0);
+    hatchCover.position.set(0, SKIN - 0.14, 0);
+    hatchCover.userData.baseY = SKIN - 0.14;
+    group.add(hatchCover);
     hatchCover.userData.baseY = SKIN - 0.26;
     group.add(hatchCover);
 
