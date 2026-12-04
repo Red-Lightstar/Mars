@@ -3104,8 +3104,21 @@
     }
 
     /* ===== 腹部：中央龙骨 + 肋骨 + 两条管线槽（不再是一块平板） ===== */
-    b.add(new THREE.BoxGeometry(L * 0.88, 1.1, 2.2), MAT.hullGrey, m4([-L * 0.02, -Hh * 0.74, 0]));
-    b.add(new THREE.BoxGeometry(L * 0.92, 0.5, 4.6), MAT.hullDark, m4([-L * 0.02, -Hh * 0.90, 0]));
+    /* 龙骨在舱口处断开：留出 ±5.6 m 的开口，不再横穿舱口 */
+    var KEEL_GAP = 5.6;
+    [[L * 0.88, 1.1, 2.2, -Hh * 0.74, MAT.hullGrey],
+     [L * 0.92, 0.5, 4.6, -Hh * 0.90, MAT.hullDark]].forEach(function (kl) {
+      var x0 = -L * 0.02 - kl[0] / 2, x1 = -L * 0.02 + kl[0] / 2;
+      [[x0, -KEEL_GAP], [KEEL_GAP, x1]].forEach(function (seg) {
+        var len = seg[1] - seg[0];
+        if (len <= 0.5) return;
+        b.add(new THREE.BoxGeometry(len, kl[1], kl[2]), kl[4],
+          m4([(seg[0] + seg[1]) / 2, kl[3], 0]));
+        /* 断口端板 */
+        b.add(new THREE.BoxGeometry(0.4, kl[1] * 1.15, kl[2] * 1.05), MAT.hullDark,
+          m4([seg[0] === x0 ? seg[1] : seg[0], kl[3], 0]));
+      });
+    });
     for (var rb = 0; rb < 16; rb++) {
       var rbx = -L * 0.44 + rb * (L * 0.057);
       [-1, 1].forEach(function (sd) {
@@ -3766,6 +3779,7 @@
     hc.add(new THREE.BoxGeometry(HOLE * 0.5, 0.08, 0.4), MAT.accentRed, m4([0, 0.28, HOLE / 2 - 0.9]));
     hatchCover.add(hc.mesh('hatch-cover'));
     hatchCover.position.set(0, SKIN - 0.26, 0);
+    hatchCover.userData.baseY = SKIN - 0.26;
     group.add(hatchCover);
 
     /* 对接通道：从井道口向下伸缩的褶皱管，与电梯轿厢对接 */
@@ -7004,7 +7018,12 @@
 
           /* 盖板：沿 +X 滑开（移出 8 m 露出洞口），滑完管道才动 */
           if (el.hatchCover) {
-            el.hatchCover.position.x = hatchT * 8.2;
+            var cvBase = (el.hatchCover.userData && el.hatchCover.userData.baseY !== undefined)
+              ? el.hatchCover.userData.baseY : el.hatchCover.position.y;
+            /* 一边往 +X 滑，一边抬进船体内部，滑完就看不见 */
+            el.hatchCover.position.x = hatchT * 8.4;
+            el.hatchCover.position.y = cvBase + hatchT * 1.30;
+            el.hatchCover.visible = hatchT < 0.985;
           }
 
           var gap = Math.max(2.0, bellyWorld - (shaftTop + 0.2));
