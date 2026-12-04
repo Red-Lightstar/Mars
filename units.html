@@ -3615,13 +3615,26 @@
 
     /* 孔口下沿与内侧井道（深色，制造"洞"的深度感） */
     /* 井腔：壳面下方 2.6 m 的暗腔（洞口打开后可见） */
-    bh.add(new THREE.CylinderGeometry(4.30, 4.30, 1.15, 26, 1, true), MAT.hullDark,
+    bh.add(new THREE.CylinderGeometry(4.30, 4.30, 1.15, 30, 1, true), MAT.hullDark,
       m4([0, SKIN - 0.36, 0]));
-    bh.add(new THREE.CylinderGeometry(4.24, 4.24, 0.10, 26), MAT.cabinDark,
-      m4([0, SKIN - 0.92, 0]));
-    /* 腔口外圈（贴在壳面上，略微外露） */
-    bh.add(new THREE.CylinderGeometry(4.46, 4.46, 0.22, 26), MAT.hullGrey,
-      m4([0, SKIN - 0.05, 0]));
+    /* 井壁加强环 */
+    [0.18, 0.62, 1.02].forEach(function (hy) {
+      var rr4 = new THREE.TorusGeometry(4.28, 0.07, 5, 30);
+      bh.add(rr4, MAT.engineMetal, m4([0, SKIN - hy, 0], [Math.PI / 2, 0, 0]));
+    });
+    var cavityRing = new THREE.RingGeometry(3.55, 4.30, 30, 1);
+    cavityRing.rotateX(Math.PI / 2);
+    bh.add(cavityRing, MAT.cabinDark, m4([0, SKIN - 0.94, 0]));
+    /* 腔口法兰：圆环（不能是实心盘，否则把洞封死） */
+    var flange = new THREE.RingGeometry(4.30, 4.72, 30, 1);
+    flange.rotateX(Math.PI / 2);
+    bh.add(flange, MAT.hullGrey, m4([0, SKIN - 0.06, 0]));
+    /* 法兰螺栓 */
+    for (var fb = 0; fb < 20; fb++) {
+      var fa = (fb / 20) * TAU;
+      bh.add(new THREE.CylinderGeometry(0.10, 0.10, 0.14, 6), MAT.engineMetal,
+        m4([Math.cos(fa) * 4.52, SKIN - 0.13, Math.sin(fa) * 4.52]));
+    }
     /* 孔口细边框：四条 0.45 m 宽的窄条，贴着洞口（不挡视线） */
     [[0, HOLE / 2 + 0.22], [0, -HOLE / 2 - 0.22]].forEach(function (f) {
       bh.add(new THREE.BoxGeometry(HOLE + 0.9, 0.22, 0.45), MAT.hullGrey,
