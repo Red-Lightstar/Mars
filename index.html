@@ -5748,7 +5748,7 @@
       unit.scale.setScalar(0.62);
       var group = new THREE.Group();
       group.name = 'ship';
-      group.position.set(PARAMS.pad.x, 5.56, PARAMS.pad.z);   /* 箭体底面正好坐在着陆场面上 */
+      group.position.set(PARAMS.pad.x, 2.80, PARAMS.pad.z);   /* 箭体裙部贴住场面，尾喷口埋入场内 */
       group.add(unit);
 
       /* 尾焰：车削钟形喷流 + 加色混合（三层） */
@@ -7197,7 +7197,7 @@
           altY = 62 * (1 - e2((sp - 632) / 18)); phaseS = 'landing';
         }
 
-        ship.group.position.y = 5.56 + altY;
+        ship.group.position.y = 2.80 + altY;
         ship.group.visible = true;
         /* 悬停时轻微横移与倾摆，像在找落点 */
         /* 横向保持着陆场中心（曾经写死 0，导致飞船偏出十字 6 m） */
