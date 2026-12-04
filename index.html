@@ -6971,51 +6971,54 @@
           var fullLen = Math.max(2, bellyWorld - (shaftTop + 0.2));
           var tl = Math.max(0.12, fullLen * ext);
 
-          if (el.tunnel) {
-            el.tunnel.visible = ext > 0.02;
-            el.tunnel.position.y = bellyLocal;
-            el.tunnel.scale.set(1, 1, 1);
-            /* 舱门：先开，再伸管 */
-            if (el.hatches) {
-              el.hatches.forEach(function (hd) {
-                hd.g.rotation.z = -hd.sd * ext * 1.15;
-              });
-            }
-            /* 三级套筒：沿"舰腹→井口"的间隙依次滑出（缓动，无突变） */
-            var ease = function (x) { return x * x * (3 - 2 * x); };
-            var bellyWorld2 = sky.alt + bellyLocal;
-            var gap = Math.max(2.0, bellyWorld2 - (shaftTop + 0.2));
-            var fracs = [0.00, 0.28, 0.56];          /* 顶端位置（0 = 贴着舰腹） */
-            if (el.sleeves) {
-              el.sleeves.forEach(function (sv, si) {
-                var t0 = si * 0.22;
-                var stage = ease(Math.min(1, Math.max(0, (ext - t0) / 0.55)));
-                /* 长度从 0 平滑长到目标值，避免"一节节蹦出来" */
-                sv.grp.visible = ext > 0.01;
-                var lenW = gap * 0.44 * Math.max(0.02, stage);
-                sv.grp.scale.y = lenW / sv.len;
-                sv.grp.position.y = bellyLocal - gap * fracs[si] * stage;
-              });
-            }
-            /* 对接卡箍：随最后一级下行，贴到井口 */
-            if (el.latchRig) {
-              var latchStage = ease(Math.min(1, Math.max(0, (ext - 0.66) / 0.34)));
-              el.latchRig.visible = ext > 0.5;
-              el.latchRig.position.y = bellyLocal - gap * 0.56 * ease(Math.min(1, Math.max(0, (ext - 0.44) / 0.55))) - gap * 0.42 * latchStage;
-            }
-            /* 旧的褶皱环组不再使用，避免"一环一环" */
-            if (el.tunnel) el.tunnel.visible = false;
+          /* ---- 两段式：先开舱门，再下放管道 ---- */
+          var clamp01 = function (x) { return Math.min(1, Math.max(0, x)); };
+          var ease = function (x) { return x * x * (3 - 2 * x); };
+          /* 0 → 0.30：仅开舱门；0.30 → 1：管道下放 */
+          var hatchT = ease(clamp01(ext / 0.30));
+          var ext2 = clamp01((ext - 0.30) / 0.70);
 
-            /* 环箍：沿长度均布 */
-            if (el.tunnelRings) {
-              var rn = el.tunnelRings.length;
-              for (var ri3 = 0; ri3 < rn; ri3++) {
-                el.tunnelRings[ri3].position.y = -tl * (ri3 + 1) / (rn + 1);
-              }
-            }
-            /* 末端对接环贴在管底 */
-            if (el.collar) el.collar.position.y = -tl;
+          /* 舱门：对开外翻，门完全打开后管道才动 */
+          if (el.hatches) {
+            el.hatches.forEach(function (hd) {
+              hd.g.rotation.z = -hd.sd * hatchT * 1.30;
+            });
           }
+
+          var gap = Math.max(2.0, bellyWorld - (shaftTop + 0.2));
+          var fracs = [0.00, 0.28, 0.56];
+
+          /* 套筒：长度为 0 时不可见，随 ext2 平滑长出 */
+          if (el.sleeves) {
+            el.sleeves.forEach(function (sv, si) {
+              var t0 = si * 0.22;
+              var stage = ease(clamp01((ext2 - t0) / 0.55));
+              sv.grp.visible = stage > 0.004;
+              var lenW = gap * 0.44 * Math.max(0.004, stage);
+              sv.grp.scale.y = lenW / sv.len;
+              sv.grp.position.y = bellyLocal - gap * fracs[si] * stage - gap * 0.30 * (hatchT * 0) ;
+            });
+          }
+
+          /* 内筒：最后一段补到井口 */
+          if (el.tube) {
+            var tubeT = ease(clamp01((ext2 - 0.72) / 0.28));
+            el.tube.visible = tubeT > 0.02;
+            if (tubeT > 0.02) {
+              el.tube.scale.y = Math.max(0.02, gap * 0.30 * tubeT);
+              el.tube.position.y = bellyLocal - gap * 0.56 - gap * 0.20 * tubeT;
+            }
+          }
+
+          /* 对接卡箍：随最后一级下行，贴到井口 */
+          if (el.latchRig) {
+            var latchStage = ease(clamp01((ext2 - 0.66) / 0.34));
+            el.latchRig.visible = ext2 > 0.05;
+            el.latchRig.position.y = bellyLocal - gap * fracs[2] * ease(clamp01(ext2 / 0.8)) - gap * 0.44 * latchStage;
+          }
+
+          /* 旧褶皱环组彻底关闭 */
+          if (el.tunnel) el.tunnel.visible = false;
 
           /* 轿厢：管道出来后才出现，在管道内上下 */
           var carTopY = bellyLocal - (fullLen + 0.2);          /* 井口标高 */
