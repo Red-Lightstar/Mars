@@ -3596,31 +3596,55 @@
     /* ---- 舰腹开口：滑动盖板 + 真孔 + 内侧井道 ---- */
     var bayHole = new THREE.Group();
     var bh = new Batch();
-    var BYB = -(Hh * 0.72) - 0.28;      /* 舰腹底面 */
-    var HOLE = 7.6;                     /* 开口尺寸 */
+    var SKIN = -7.26;                   /* 舰腹真实壳面（实测） */
+    var BYB = SKIN - 0.04;              /* 开口基准：壳面稍下 */
+    var HOLE = 9.0;                     /* 开口尺寸 */
 
     /* 孔口下沿与内侧井道（深色，制造"洞"的深度感） */
-    bh.add(new THREE.CylinderGeometry(3.72, 3.72, 5.2, 24, 1, true), MAT.hullDark,
-      m4([0, BYB + 2.6, 0]));
-    bh.add(new THREE.CylinderGeometry(3.86, 3.86, 0.34, 24), MAT.hullGrey,
-      m4([0, BYB + 0.17, 0]));
+    /* 井腔：壳面下方 2.6 m 的暗腔（洞口打开后可见） */
+    bh.add(new THREE.CylinderGeometry(4.30, 4.30, 1.15, 26, 1, true), MAT.hullDark,
+      m4([0, SKIN - 0.36, 0]));
+    bh.add(new THREE.CylinderGeometry(4.24, 4.24, 0.10, 26), MAT.cabinDark,
+      m4([0, SKIN - 0.92, 0]));
+    /* 腔口外圈（贴在壳面上，略微外露） */
+    bh.add(new THREE.CylinderGeometry(4.46, 4.46, 0.22, 26), MAT.hullGrey,
+      m4([0, SKIN - 0.05, 0]));
     /* 孔口四边框（把开口"框"出来） */
     [[0, HOLE / 2 + 0.45], [0, -HOLE / 2 - 0.45]].forEach(function (f) {
       bh.add(new THREE.BoxGeometry(HOLE + 1.6, 0.32, 0.9), MAT.hullGrey,
-        m4([f[0], BYB + 0.1, f[1]]));
+        m4([f[0], SKIN - 0.12, f[1]]));
     });
     [-1, 1].forEach(function (sd) {
       bh.add(new THREE.BoxGeometry(0.9, 0.32, HOLE + 0.2), MAT.hullGrey,
-        m4([sd * (HOLE / 2 + 0.45), BYB + 0.1, 0]));
+        m4([sd * (HOLE / 2 + 0.45), SKIN - 0.12, 0]));
     });
+    /* 孔口发光边：远处也能看到"这里有开口" */
+    var rimGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(HOLE + 1.0, 0.10, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0xffb877, emissive: 0xff7a2a, emissiveIntensity: 2.2, roughness: 0.45 })
+    );
+    [[0, HOLE / 2 + 0.6], [0, -HOLE / 2 - 0.6]].forEach(function (f) {
+      var rg2 = rimGlow.clone();
+      rg2.position.set(f[0], SKIN - 0.16, f[1]);
+      bayHole.add(rg2);
+    });
+    [-1, 1].forEach(function (sd) {
+      var rg3 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.10, HOLE + 1.0),
+        new THREE.MeshStandardMaterial({ color: 0xffb877, emissive: 0xff7a2a, emissiveIntensity: 2.2, roughness: 0.45 })
+      );
+      rg3.position.set(sd * (HOLE / 2 + 0.6), SKIN - 0.16, 0);
+      bayHole.add(rg3);
+    });
+
     /* 四条滑动导轨（盖板往 +X 收进去） */
     [-1, 1].forEach(function (sd) {
       bh.add(new THREE.BoxGeometry(HOLE * 2.2, 0.22, 0.34), MAT.engineMetal,
-        m4([HOLE * 0.55, BYB - 0.05, sd * (HOLE / 2 - 0.3)]));
+        m4([HOLE * 0.55, SKIN - 0.22, sd * (HOLE / 2 - 0.3)]));
     });
     /* 收纳槽（盖板滑进去的地方） */
     bh.add(new THREE.BoxGeometry(HOLE + 0.6, 0.5, HOLE + 0.4), MAT.hullDark,
-      m4([HOLE * 1.12, BYB + 0.16, 0]));
+      m4([HOLE * 1.12, SKIN - 0.18, 0]));
     bayHole.add(bh.mesh('bay-hole'));
     group.add(bayHole);
 
@@ -3636,7 +3660,7 @@
     }
     hc.add(new THREE.BoxGeometry(HOLE * 0.5, 0.08, 0.4), MAT.accentRed, m4([0, 0.28, HOLE / 2 - 0.9]));
     hatchCover.add(hc.mesh('hatch-cover'));
-    hatchCover.position.set(0, BYB, 0);
+    hatchCover.position.set(0, SKIN - 0.26, 0);
     group.add(hatchCover);
 
     /* 对接通道：从井道口向下伸缩的褶皱管，与电梯轿厢对接 */
