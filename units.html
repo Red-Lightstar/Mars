@@ -3593,54 +3593,51 @@
     group.add(rails);
 
 
-    /* ---- 舰腹舱门：两片外翻门，管道伸出前先打开 ---- */
-    var hatchDoors = [];
-    [-1, 1].forEach(function (sd) {
-      var dg = new THREE.Group();
-      var db = new Batch();
-      db.add(new THREE.BoxGeometry(0.22, 4.0, 3.3), MAT.hullGrey, m4([0, -1.9, sd * 1.65]));
-      db.add(new THREE.BoxGeometry(0.12, 3.4, 2.9), MAT.hullDark, m4([-0.14, -1.9, sd * 1.65]));
-      db.add(new THREE.BoxGeometry(0.10, 0.30, 3.2), MAT.orange, m4([-0.18, -3.4, sd * 1.65]));
-      dg.add(db.mesh('hatch-door'));
-      dg.position.set(0, -(Hh * 0.72) - 0.15, sd * 1.0);
-      group.add(dg);
-      hatchDoors.push({ g: dg, sd: sd });
-    });
+    /* ---- 舰腹开口：滑动盖板 + 真孔 + 内侧井道 ---- */
+    var bayHole = new THREE.Group();
+    var bh = new Batch();
+    var BYB = -(Hh * 0.72) - 0.28;      /* 舰腹底面 */
+    var HOLE = 7.6;                     /* 开口尺寸 */
 
-
-    /* ---- 舰腹对接舱位：框梁 / 泛光灯 / 绞盘 / 警示条 ---- */
-    var dockBay = new Batch();
-    var BY2 = -(Hh * 0.72) - 0.30;
-    /* 舱口四边框梁 */
-    [[0, 4.6, 12.6, 1.1], [0, -4.6, 12.6, 1.1]].forEach(function (fr) {
-      dockBay.add(new THREE.BoxGeometry(fr[2], 0.7, fr[3]), MAT.hullGrey,
-        m4([fr[0], BY2 + 0.55, fr[1]]));
+    /* 孔口下沿与内侧井道（深色，制造"洞"的深度感） */
+    bh.add(new THREE.CylinderGeometry(3.72, 3.72, 5.2, 24, 1, true), MAT.hullDark,
+      m4([0, BYB + 2.6, 0]));
+    bh.add(new THREE.CylinderGeometry(3.86, 3.86, 0.34, 24), MAT.hullGrey,
+      m4([0, BYB + 0.17, 0]));
+    /* 孔口四边框（把开口"框"出来） */
+    [[0, HOLE / 2 + 0.45], [0, -HOLE / 2 - 0.45]].forEach(function (f) {
+      bh.add(new THREE.BoxGeometry(HOLE + 1.6, 0.32, 0.9), MAT.hullGrey,
+        m4([f[0], BYB + 0.1, f[1]]));
     });
-    [-6.3, 6.3].forEach(function (fx) {
-      dockBay.add(new THREE.BoxGeometry(0.9, 0.7, 9.2), MAT.hullGrey,
-        m4([fx, BY2 + 0.55, 0]));
-    });
-    /* 四角泛光灯（朝下） */
-    [[-5.2, -3.6], [-5.2, 3.6], [5.2, -3.6], [5.2, 3.6]].forEach(function (lp) {
-      dockBay.add(new THREE.CylinderGeometry(0.42, 0.52, 0.36, 12), MAT.hullDark,
-        m4([lp[0], BY2 - 0.20, lp[1]]));
-      dockBay.add(new THREE.CylinderGeometry(0.34, 0.34, 0.10, 12),
-        new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc070, emissiveIntensity: 2.4, roughness: 0.4 }),
-        m4([lp[0], BY2 - 0.40, lp[1]]));
-    });
-    /* 两侧绞盘（放导引索） */
     [-1, 1].forEach(function (sd) {
-      dockBay.add(new THREE.CylinderGeometry(0.85, 0.85, 2.4, 14), MAT.hullDark,
-        m4([0, BY2 - 0.1, sd * 4.1], [0, 0, Math.PI / 2]));
-      dockBay.add(new THREE.BoxGeometry(3.2, 0.5, 1.3), MAT.hullGrey,
-        m4([0, BY2 + 0.35, sd * 4.1]));
+      bh.add(new THREE.BoxGeometry(0.9, 0.32, HOLE + 0.2), MAT.hullGrey,
+        m4([sd * (HOLE / 2 + 0.45), BYB + 0.1, 0]));
     });
-    /* 警示条（黄黑） */
-    for (var wb = 0; wb < 10; wb++) {
-      dockBay.add(new THREE.BoxGeometry(1.15, 0.08, 0.5),
-        (wb % 2 ? MAT.hullDark : MAT.accentRed),
-        m4([-5.2 + wb * 1.15, BY2 + 0.16, 5.0]));
+    /* 四条滑动导轨（盖板往 +X 收进去） */
+    [-1, 1].forEach(function (sd) {
+      bh.add(new THREE.BoxGeometry(HOLE * 2.2, 0.22, 0.34), MAT.engineMetal,
+        m4([HOLE * 0.55, BYB - 0.05, sd * (HOLE / 2 - 0.3)]));
+    });
+    /* 收纳槽（盖板滑进去的地方） */
+    bh.add(new THREE.BoxGeometry(HOLE + 0.6, 0.5, HOLE + 0.4), MAT.hullDark,
+      m4([HOLE * 1.12, BYB + 0.16, 0]));
+    bayHole.add(bh.mesh('bay-hole'));
+    group.add(bayHole);
+
+    /* 滑动盖板（单独一组，便于沿 X 移动） */
+    var hatchCover = new THREE.Group();
+    var hc = new Batch();
+    hc.add(new THREE.BoxGeometry(HOLE + 0.35, 0.34, HOLE + 0.35), MAT.hullGrey, m4([0, 0, 0]));
+    hc.add(new THREE.BoxGeometry(HOLE + 0.15, 0.10, HOLE + 0.15), MAT.hullWhite, m4([0, 0.22, 0]));
+    /* 盖板上的加强肋与警示条 */
+    for (var cr = 0; cr < 4; cr++) {
+      hc.add(new THREE.BoxGeometry(HOLE + 0.2, 0.10, 0.3), MAT.hullDark,
+        m4([0, -0.20, -HOLE / 2 + 1.1 + cr * (HOLE - 2.2) / 3]));
     }
+    hc.add(new THREE.BoxGeometry(HOLE * 0.5, 0.08, 0.4), MAT.accentRed, m4([0, 0.28, HOLE / 2 - 0.9]));
+    hatchCover.add(hc.mesh('hatch-cover'));
+    hatchCover.position.set(0, BYB, 0);
+    group.add(hatchCover);
 
     /* 对接通道：从井道口向下伸缩的褶皱管，与电梯轿厢对接 */
     var dockTunnel = new THREE.Group();
@@ -3732,7 +3729,7 @@
 
     var skyRef = {
       group: group, turrets: turrets, beacons: beacons,
-      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatches: hatchDoors, sleeves: sleeves, latchRig: latchRig, latches: [], tunnelRings: tunRings, collar: tunCollar },
+      elevator: { car: car, rails: null, house: [EHX, EHY, EHZ], tunnel: dockTunnel, tube: tBody, hatchCover: hatchCover, sleeves: sleeves, latchRig: latchRig, latches: [], tunnelRings: tunRings, collar: tunCollar },
       len: L, wid: SW, hgt: Hh, legs: []
     };
     group.userData.sky = skyRef;
