@@ -7184,60 +7184,66 @@
       /* ---- 星际运输飞船：完整起飞 / 悬停 / 再入 / 着陆 ---- */
       var ship = W.layers.ship;
       if (ship && ship.group) {
-        var SC = 240;                        /* 4 分钟一轮 */
-        var sp = (time + 120) % SC;          /* 打开页面约 30 秒后第一次点火 */
+        var SC = 300;                        /* 5 分钟一轮：起飞 → 飞离消失 → 返回着陆 */
+        var sp = time % SC;                  /* 打开页面 30 秒后第一次点火 */
         var easeS = function (x) { return x * x * (3 - 2 * x); };
-        var altY = 0, throttle = 0, phaseS = 'parked', dmph = 0;
+        var altY = 0, throttle = 0, phaseS = 'parked', dmph = 0, gone = false;
 
-        if (sp <= 150) {                     /* 停靠 */
+        if (sp <= 30) {                      /* 停靠 */
           altY = 0; throttle = 0; phaseS = 'parked';
-        } else if (sp <= 160) {              /* 点火 10 s */
-          altY = 0; throttle = easeS((sp - 150) / 10); phaseS = 'ignite';
-        } else if (sp <= 196) {              /* 起飞 36 s */
-          var k1 = (sp - 160) / 36;
-          altY = 240 * k1 * k1;              /* 加速上升 */
-          throttle = 1; phaseS = 'liftoff';
-        } else if (sp <= 212) {              /* 高空悬停 16 s */
-          altY = 240; throttle = 0.85; phaseS = 'hover';
-        } else if (sp <= 232) {              /* 再入下降 20 s */
-          var k2 = (sp - 212) / 20;
-          altY = 240 * (1 - easeS(k2));
-          throttle = 0.7; phaseS = 'descent';
-        } else if (sp <= 240) {              /* 着陆缓冲 8 s */
-          altY = 0; throttle = 1 - (sp - 232) / 8; phaseS = 'touchdown';
-          dmph = 1 - (sp - 232) / 8;
+        } else if (sp <= 40) {               /* 点火 10 s */
+          altY = 0; throttle = easeS((sp - 30) / 10); phaseS = 'ignite';
+        } else if (sp <= 76) {               /* 起飞：加速到 240 m */
+          var k1 = (sp - 40) / 36;
+          altY = 240 * k1 * k1; throttle = 1; phaseS = 'liftoff';
+        } else if (sp <= 104) {              /* 继续爬升并飞离 */
+          var k1b = (sp - 76) / 28;
+          altY = 240 + 520 * k1b * k1b; throttle = 1; phaseS = 'climbout';
+        } else if (sp <= 236) {              /* 飞离后消失 */
+          altY = 760; throttle = 0; phaseS = 'gone'; gone = true;
+        } else if (sp <= 262) {              /* 返回：从高空降回 240 m */
+          var k3 = (sp - 236) / 26;
+          altY = 760 - 520 * easeS(k3); throttle = 0.9; phaseS = 'return';
+        } else if (sp <= 276) {              /* 再入下降 */
+          var k2 = (sp - 262) / 14;
+          altY = 240 * (1 - easeS(k2)); throttle = 0.85; phaseS = 'descent';
+        } else if (sp <= 284) {              /* 着陆缓冲 */
+          altY = 0; throttle = 1 - (sp - 276) / 8; phaseS = 'touchdown';
+          dmph = 1 - (sp - 276) / 8;
+        } else {                             /* 停靠 */
+          altY = 0; throttle = 0; phaseS = 'parked';
         }
 
+        ship.group.visible = !gone;
         ship.group.position.y = 2.80 + altY;
-        /* 横向保持在着陆场中心 */
-        ship.group.position.x = PARAMS.pad.x + (phaseS === 'hover' || phaseS === 'descent' ? Math.sin(time * 0.5) * 0.5 : 0);
+        ship.group.position.x = PARAMS.pad.x + (phaseS === 'hover' || phaseS === 'return' ? Math.sin(time * 0.5) * 0.6 : 0);
         ship.group.position.z = PARAMS.pad.z;
-        ship.group.rotation.z = (phaseS === 'hover' || phaseS === 'descent') ? Math.sin(time * 0.7) * 0.010 : 0;
+        ship.group.rotation.z = (phaseS === 'return' || phaseS === 'descent') ? Math.sin(time * 0.7) * 0.012 : 0;
 
-        /* 尾焰：点火后才出现，随油门缩放并抖动 */
+        /* 尾焰 */
         var flick = 0.88 + Math.random() * 0.24;
         if (ship.flame) {
-          ship.flame.visible = throttle > 0.03;
+          ship.flame.visible = !gone && throttle > 0.03;
           if (throttle > 0.03) {
             var fsc = (0.55 + throttle * 0.85) * flick;
             ship.flame.scale.set(fsc, (0.8 + throttle * 0.6) * flick, fsc);
           }
         }
-        /* 地面溅射：只在离地 6 m 内 */
         if (ship.splash) {
-          ship.splash.visible = throttle > 0.2 && altY < 6;
+          ship.splash.visible = !gone && throttle > 0.2 && altY < 6;
           ship.splash.scale.setScalar(0.7 + throttle * 0.8);
         }
-        /* 扬尘 */
         if (ship.dust) {
           var dst = Math.max(0, 1 - altY / 26) * Math.max(throttle, dmph);
-          ship.dust.material.opacity = dst * 0.42;
+          ship.dust.material.opacity = gone ? 0 : dst * 0.42;
           var ds2 = 1 + (1 - Math.min(1, altY / 26)) * 0.8;
           ship.dust.scale.set(ds2, ds2, ds2);
         }
-        if (ship.light) ship.light.intensity = throttle * 3.4 * flick;
+        if (ship.light) ship.light.intensity = gone ? 0 : throttle * 3.4 * flick;
 
         W.shipPhase = phaseS;
+        W.shipAlt = altY;
+        W.shipGone = gone;
         W.shipAlt = altY;
       }
     };
