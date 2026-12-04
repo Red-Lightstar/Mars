@@ -7181,44 +7181,64 @@
         }
       }
 
-      /* ---- 星际运输飞船：常驻 + 每 11 分钟一次短程试飞 ---- */
+      /* ---- 星际运输飞船：完整起飞 / 悬停 / 再入 / 着陆 ---- */
       var ship = W.layers.ship;
       if (ship && ship.group) {
-        var SC = 660;                        /* 11 分钟一个大周期 */
-        var sp = time % SC;
-        var e2 = function (x) { return x * x * (3 - 2 * x); };
-        var altY = 0, phaseS = 'parked';
+        var SC = 240;                        /* 4 分钟一轮 */
+        var sp = (time + 120) % SC;          /* 打开页面约 30 秒后第一次点火 */
+        var easeS = function (x) { return x * x * (3 - 2 * x); };
+        var altY = 0, throttle = 0, phaseS = 'parked', dmph = 0;
 
-        if (sp > 588 && sp <= 606) {         /* 起飞 18 s */
-          altY = 62 * e2((sp - 588) / 18); phaseS = 'liftoff';
-        } else if (sp > 606 && sp <= 632) {  /* 悬停 26 s */
-          altY = 62; phaseS = 'hover';
-        } else if (sp > 632 && sp <= 650) {  /* 降落 18 s */
-          altY = 62 * (1 - e2((sp - 632) / 18)); phaseS = 'landing';
+        if (sp <= 150) {                     /* 停靠 */
+          altY = 0; throttle = 0; phaseS = 'parked';
+        } else if (sp <= 160) {              /* 点火 10 s */
+          altY = 0; throttle = easeS((sp - 150) / 10); phaseS = 'ignite';
+        } else if (sp <= 196) {              /* 起飞 36 s */
+          var k1 = (sp - 160) / 36;
+          altY = 240 * k1 * k1;              /* 加速上升 */
+          throttle = 1; phaseS = 'liftoff';
+        } else if (sp <= 212) {              /* 高空悬停 16 s */
+          altY = 240; throttle = 0.85; phaseS = 'hover';
+        } else if (sp <= 232) {              /* 再入下降 20 s */
+          var k2 = (sp - 212) / 20;
+          altY = 240 * (1 - easeS(k2));
+          throttle = 0.7; phaseS = 'descent';
+        } else if (sp <= 240) {              /* 着陆缓冲 8 s */
+          altY = 0; throttle = 1 - (sp - 232) / 8; phaseS = 'touchdown';
+          dmph = 1 - (sp - 232) / 8;
         }
 
         ship.group.position.y = 2.80 + altY;
-        ship.group.visible = true;
-        /* 悬停时轻微横移与倾摆，像在找落点 */
-        /* 横向保持着陆场中心（曾经写死 0，导致飞船偏出十字 6 m） */
-        ship.group.position.x = PARAMS.pad.x + ((phaseS === 'hover') ? Math.sin(time * 0.6) * 0.35 : 0);
+        /* 横向保持在着陆场中心 */
+        ship.group.position.x = PARAMS.pad.x + (phaseS === 'hover' || phaseS === 'descent' ? Math.sin(time * 0.5) * 0.5 : 0);
         ship.group.position.z = PARAMS.pad.z;
-        ship.group.rotation.z = (phaseS === 'hover') ? Math.sin(time * 0.8) * 0.008 : 0;
+        ship.group.rotation.z = (phaseS === 'hover' || phaseS === 'descent') ? Math.sin(time * 0.7) * 0.010 : 0;
 
-        /* 无火焰：只用引擎辉光 + 地面光照 + 扬尘环 */
-        var glow = altY > 0.4 ? 1 : 0;
-        if (ship.light) ship.light.intensity = glow * 2.4;
-        if (ship.flame) ship.flame.visible = false;
-        if (ship.splash) ship.splash.visible = glow > 0;
-        if (ship.dust) ship.dust.material.opacity = glow * (0.22 + 0.12 * Math.sin(time * 6));
-        /* 起飞/降落时地表扬尘扩散 */
-        if (ship.dust) {
-          var ds = 1 + altY * 0.02;
-          ship.dust.scale.set(ds, ds, ds);
+        /* 尾焰：点火后才出现，随油门缩放并抖动 */
+        var flick = 0.88 + Math.random() * 0.24;
+        if (ship.flame) {
+          ship.flame.visible = throttle > 0.03;
+          if (throttle > 0.03) {
+            var fsc = (0.55 + throttle * 0.85) * flick;
+            ship.flame.scale.set(fsc, (0.8 + throttle * 0.6) * flick, fsc);
+          }
         }
+        /* 地面溅射：只在离地 6 m 内 */
+        if (ship.splash) {
+          ship.splash.visible = throttle > 0.2 && altY < 6;
+          ship.splash.scale.setScalar(0.7 + throttle * 0.8);
+        }
+        /* 扬尘 */
+        if (ship.dust) {
+          var dst = Math.max(0, 1 - altY / 26) * Math.max(throttle, dmph);
+          ship.dust.material.opacity = dst * 0.42;
+          var ds2 = 1 + (1 - Math.min(1, altY / 26)) * 0.8;
+          ship.dust.scale.set(ds2, ds2, ds2);
+        }
+        if (ship.light) ship.light.intensity = throttle * 3.4 * flick;
 
-        /* 提示：起飞时点在场景里能看到高度变化 */
         W.shipPhase = phaseS;
+        W.shipAlt = altY;
       }
     };
 
